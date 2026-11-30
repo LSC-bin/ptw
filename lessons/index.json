@@ -1,0 +1,90 @@
+[
+ {
+  "slug": "ai-agent",
+  "title": "AI 에이전트 활용 설명서",
+  "subtitle": "API·MCP·Skills·Cron으로 수업 준비와 행정업무 자동화",
+  "code": "example2",
+  "date": "",
+  "duration": "",
+  "listed": false,
+  "steps": 5,
+  "minutes": 0
+ },
+ {
+  "slug": "claude-design",
+  "title": "클로드 디자인으로 수업 자료 만들기",
+  "subtitle": "자연어 설명으로 활동지·슬라이드·개념도를 만드는 클로드 디자인 실습 연수",
+  "code": "클로드디자인",
+  "date": "",
+  "duration": "",
+  "listed": false,
+  "steps": 8,
+  "minutes": 0
+ },
+ {
+  "slug": "claude-notebooklm",
+  "title": "Claude·NotebookLM 수업 자료와 평가",
+  "subtitle": "프롬프트 → NotebookLM → Claude 인터랙티브 자료 → 채점기준표",
+  "code": "example1",
+  "date": "",
+  "duration": "",
+  "listed": false,
+  "steps": 6,
+  "minutes": 0
+ },
+ {
+  "slug": "demo",
+  "title": "체험 블록 둘러보기",
+  "subtitle": "이 페이지는 새 연수 페이지에서 쓸 수 있는 블록을 한곳에 모아 둔 견본입니다. 실제 수업은 이 블록들을 골라 엮어서 만듭니다.",
+  "code": "demo",
+  "date": "견본",
+  "duration": "",
+  "listed": true,
+  "steps": 6,
+  "minutes": 60
+ },
+ {
+  "slug": "isabel-ms",
+  "title": "이사벨중학교 A+++ 강의",
+  "subtitle": "",
+  "code": "이사벨중학교",
+  "date": "",
+  "duration": "",
+  "listed": false,
+  "steps": 8,
+  "minutes": 0
+ },
+ {
+  "slug": "training-1019",
+  "title": "10/19 학교급별 맞춤형 직무연수",
+  "subtitle": "프롬프트엔지니어링 3단계 학교급별 맞춤형 직무연수",
+  "code": "1019",
+  "date": "",
+  "duration": "",
+  "listed": false,
+  "steps": 4,
+  "minutes": 0
+ },
+ {
+  "slug": "vibecoding-guide",
+  "title": "바이브코딩 기술선택 가이드",
+  "subtitle": "파일은 뼈대, 웹 검색으로 살찌운 바이브코딩 입문 강의",
+  "code": "바이브코딩",
+  "date": "",
+  "duration": "",
+  "listed": false,
+  "steps": 8,
+  "minutes": 0
+ },
+ {
+  "slug": "yeoncheon-ms",
+  "title": "연천중학교 A+++ 강의",
+  "subtitle": "",
+  "code": "연천중학교",
+  "date": "",
+  "duration": "",
+  "listed": false,
+  "steps": 8,
+  "minutes": 0
+ }
+]
