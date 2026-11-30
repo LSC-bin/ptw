@@ -116,3 +116,29 @@ export function el(tag, attrs = {}, ...kids) {
   }
   return n;
 }
+
+// 페이지 안 확인 창. 브라우저 기본 confirm 은 여러 번 띄우면 "대화상자 차단"으로 조용히 거절될 수 있어 쓰지 않습니다.
+export function ask(message, { ok = '확인', danger = false } = {}) {
+  return new Promise((resolve) => {
+    const back = el('div', { class: 'modal-back', style: 'z-index:97' });
+    const yes = el('button', { class: 'btn primary' + (danger ? ' danger' : ''), type: 'button', text: ok });
+    const no = el('button', { class: 'btn', type: 'button', text: '취소' });
+    const box = el('div', { class: 'modal', role: 'alertdialog', 'aria-modal': 'true' }, el('p', { style: 'white-space:pre-line;margin:0', text: message }), el('div', { class: 'acts' }, no, yes));
+    back.appendChild(box);
+    const done = (v) => {
+      back.remove();
+      document.removeEventListener('keydown', onKey, true);
+      resolve(v);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') done(false);
+    };
+    yes.addEventListener('click', () => done(true));
+    no.addEventListener('click', () => done(false));
+    back.addEventListener('click', (e) => e.target === back && done(false));
+    document.addEventListener('keydown', onKey, true);
+    document.body.appendChild(back);
+    setTimeout(() => yes.focus(), 20);
+  });
+}
+

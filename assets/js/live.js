@@ -11,6 +11,12 @@ let sizeCol = true; // live-2.sql 을 실행하기 전에는 size 칸이 없을 
 const AUTH_KEY = 'ptw2_auth';
 export const OPEN_RUN = 'open';
 
+function authError() {
+  const e = new Error('진행자 로그인이 만료되었습니다. ⚙ → 진행자 로그인으로 다시 로그인한 뒤 한 번 더 눌러 주세요.');
+  e.code = 'AUTH';
+  return e;
+}
+
 // 저장소 주소 → {bucket, path} (이 프로젝트의 참여 저장소일 때만)
 export function storagePath(url) {
   const m = String(url || '').match(/\/storage\/v1\/object\/public\/(live-uploads|live-files)\/([^?#]+)/);
@@ -59,10 +65,11 @@ class SupabaseBackend {
     if (a) sessionStorage.setItem(AUTH_KEY, JSON.stringify(a));
     else sessionStorage.removeItem(AUTH_KEY);
   }
-  async token() {
+  // 로그인 만료(보통 1시간) 전에 자동으로 새 토큰을 받습니다. force=true 면 무조건 새로 받음.
+  async token(force) {
     const a = this.auth();
     if (!a) return null;
-    if (a.expires_at && a.expires_at * 1000 - Date.now() < 90e3 && a.refresh_token) {
+    if ((force || (a.expires_at && a.expires_at * 1000 - Date.now() < 90e3)) && a.refresh_token) {
       try {
         const r = await this.authCall('refresh_token', { refresh_token: a.refresh_token });
         this.setAuth(r);
@@ -95,9 +102,9 @@ class SupabaseBackend {
   isHost() {
     return !!this.auth();
   }
-  async req(path, { method = 'GET', body, prefer, auth } = {}) {
-    const t = auth ? await this.token() : null;
-    if (auth && !t) throw new Error('진행자 로그인이 필요합니다');
+  async req(path, { method = 'GET', body, prefer, auth, retried } = {}) {
+    const t = auth ? await this.token(retried) : null;
+    if (auth && !t) throw authError();
     const headers = { apikey: this.key, Authorization: 'Bearer ' + (t || this.key), 'Content-Type': 'application/json' };
     if (prefer) headers.Prefer = prefer;
     const res = await fetch(`${this.url}/rest/v1/${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -106,6 +113,12 @@ class SupabaseBackend {
     try {
       j = text ? JSON.parse(text) : null;
     } catch {}
+    if (res.status === 401 && auth) {
+      // 토큰이 만료됐으면 한 번 새로 받아 다시 시도, 그래도 안 되면 다시 로그인 요청
+      if (!retried) return this.req(path, { method, body, prefer, auth, retried: true });
+      this.setAuth(null);
+      throw authError();
+    }
     if (!res.ok) {
       const e = new Error((j && (j.message || j.hint)) || 'HTTP ' + res.status);
       e.status = res.status;
@@ -175,15 +188,21 @@ class SupabaseBackend {
     await this.req(`live_state?${filter}`, { method: 'DELETE', prefer: 'return=minimal', auth: true });
   }
   async storageDelete(bucket, paths) {
-    if (!paths.length) return;
+    if (!paths.length) return 0;
     const t = await this.token();
+    if (!t) throw authError();
+    let n = 0;
     for (let i = 0; i < paths.length; i += 100) {
-      await fetch(`${this.url}/storage/v1/object/${bucket}`, {
+      const res = await fetch(`${this.url}/storage/v1/object/${bucket}`, {
         method: 'DELETE',
         headers: { apikey: this.key, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' },
         body: JSON.stringify({ prefixes: paths.slice(i, i + 100) }),
       });
+      if (res.status === 401) throw authError();
+      const j = await res.json().catch(() => []);
+      n += Array.isArray(j) ? j.length : 0;
     }
+    return n;
   }
   async storageList(bucket, prefix) {
     const t = await this.token();
@@ -392,6 +411,13 @@ export class Live extends Emitter {
       await this.be.storageDelete(bucket, paths);
       files += paths.length;
     }
+    // 정말 지워졌는지 다시 세어 봄(권한 문제로 조용히 0건이 지워지는 경우를 잡기 위해)
+    const left = (await this.be.findPosts(this.cleanupFilter(scope))).length;
+    if (left > 0) {
+      const e = new Error(`${left}개를 지우지 못했습니다. ⚙ → 진행자 로그아웃 후 다시 로그인하고 한 번 더 눌러 주세요.`);
+      e.code = 'AUTH';
+      throw e;
+    }
     if (scope === 'test') {
       // 시험용 수업(zz-로 시작)의 남은 파일과 진행 상태까지 지움
       for (const bucket of [CONFIG.uploadBucket, CONFIG.fileBucket]) {
@@ -399,8 +425,7 @@ export class Live extends Emitter {
         for (const f of folders) {
           const items = await this.be.storageList(bucket, f.name + '/');
           const paths = items.filter((x) => x.name && x.id).map((x) => `${f.name}/${x.name}`);
-          await this.be.storageDelete(bucket, paths);
-          files += paths.length;
+          if (paths.length) files += (await this.be.storageDelete(bucket, paths)) || 0;
         }
       }
       await this.be.deleteStates('lesson=like.zz-*');
@@ -444,7 +469,10 @@ export class Live extends Emitter {
     }
   }
   async setState(patch) {
-    const s = await this.be.putState({ run: this.run, ...patch });
+    const s = await this.be.putState({ run: this.run, ...patch }).catch((e) => {
+      if (e.code === 'AUTH') this.emit('host', this.isHost);
+      throw e;
+    });
     this.state = s;
     this.run = (s && s.run) || this.run;
     this.emit('state', s);

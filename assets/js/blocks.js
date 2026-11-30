@@ -1,6 +1,6 @@
 // 블록 렌더러. 각 함수는 (block, ctx) → HTMLElement 를 돌려줍니다.
 // 블록 문법은 docs/lesson-format.md 참고.
-import { el, mdInto, copyText, copyPayload, toast, openLightbox } from './md.js';
+import { el, mdInto, copyText, copyPayload, toast, openLightbox, ask } from './md.js';
 import { splitPanes } from './parse.js';
 import { prefs } from './prefs.js';
 import { shrinkImage } from './live.js';
@@ -845,7 +845,7 @@ function postEl(p, kind, ctx) {
     if (ctx.isHost()) {
       const del = el('button', { class: 'btn ghost sm', type: 'button', text: '삭제' });
       del.addEventListener('click', async () => {
-        if (!confirm('이 파일을 목록에서 삭제할까요?')) return;
+        if (!(await ask('이 파일을 목록에서 삭제할까요?', { ok: '삭제', danger: true }))) return;
         try {
           await ctx.live.deletePost(p.id);
           toast('삭제했습니다');
@@ -874,7 +874,7 @@ function postEl(p, kind, ctx) {
   if (ctx.isHost()) {
     const del = el('button', { class: 'del', type: 'button', text: '삭제', title: '삭제' });
     del.addEventListener('click', async () => {
-      if (!confirm('이 글을 삭제할까요?')) return;
+      if (!(await ask('이 글을 삭제할까요?', { ok: '삭제', danger: true }))) return;
       try {
         await ctx.live.deletePost(p.id);
         toast('삭제했습니다');
