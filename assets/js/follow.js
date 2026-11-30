@@ -93,6 +93,8 @@ export class Follow {
     this.role = null;
     this.following = true;
     this.cur = null; // 마지막 커서 {a,x,y}
+    this.enabled = false; // 진행자가 [따라가기]를 켰는지(커서·스크롤 주고받기)
+    this.meta = {};
     this.scrollTarget = null;
     this.off = [];
   }
@@ -105,10 +107,37 @@ export class Follow {
     this.stop();
     this.role = role;
     this.ch = new RealtimeChannel('ptw-' + this.slug);
-    this.ch.on('presence', () => this.onCount && this.onCount(this.ch.count((m) => m.role === 'p')));
+    this.ch.on('presence', () => this.onCount && this.onCount(this.ch.count((m) => m.role === 'p'), this.people()));
     if (role === 'host') this.startHost();
     else this.startFollower();
-    this.ch.connect({ role: role === 'host' ? 'h' : 'p' });
+    this.meta = { role: role === 'host' ? 'h' : 'p', ...this.meta };
+    this.ch.connect(this.meta);
+  }
+  // 연수생 목록: [{step, name}]
+  people() {
+    if (!this.ch) return [];
+    const out = [];
+    for (const v of Object.values(this.ch.presence)) {
+      const m = ((v && v.metas) || [])[0];
+      if (m && m.role === 'p') out.push({ step: m.step || '', name: m.name || '' });
+    }
+    return out;
+  }
+  // 연수생이 지금 보는 단계를 알림(2초에 한 번까지)
+  setPresence(meta) {
+    const next = { ...this.meta, ...meta };
+    if (JSON.stringify(next) === JSON.stringify(this.meta)) return;
+    this.meta = next;
+    clearTimeout(this.trackT);
+    this.trackT = setTimeout(() => this.ch && this.ch.joined && this.ch.track(this.meta), 2000);
+    if (this.ch) this.ch.meta = this.meta;
+  }
+  setEnabled(on) {
+    if (this.enabled === on) return;
+    this.enabled = on;
+    if (!on) this.hideCursor();
+    else if (this.role === 'host' && this.sendView) this.sendView();
+    else if (this.ch) this.ch.send('hello', {});
   }
   stop() {
     this.off.forEach((f) => f());
@@ -127,10 +156,12 @@ export class Follow {
   // ── 진행자 ───────────────────────────────
   startHost() {
     const sendView = throttle(() => {
+      if (!this.enabled) return;
       const v = viewAnchor();
       if (v) this.ch.send('view', { ...v, step: v.step || this.step || null });
     }, VIEW_MS);
     const sendCur = throttle((x, y) => {
+      if (!this.enabled) return;
       const p = pointAnchor(x, y);
       if (p) this.ch.send('cur', p);
       else this.ch.send('hide', {});
@@ -139,12 +170,14 @@ export class Follow {
     this.listen(window, 'scroll', sendView, { passive: true });
     this.listen(document, 'pointermove', (e) => e.pointerType === 'mouse' && sendCur(e.clientX, e.clientY), { passive: true });
     this.listen(document, 'pointerdown', (e) => {
+      if (!this.enabled) return;
       const p = pointAnchor(e.clientX, e.clientY);
       if (p) this.ch.send('clk', p);
     });
-    this.listen(document.documentElement, 'mouseleave', () => this.ch && this.ch.send('hide', {}));
+    this.listen(document.documentElement, 'mouseleave', () => this.enabled && this.ch && this.ch.send('hide', {}));
     // 늦게 들어온 사람이 "지금 어디?"를 물으면 바로 알려 줌
     this.ch.on('hello', () => {
+      if (!this.enabled) return;
       const v = viewAnchor();
       if (v) this.ch.send('view', { ...v, step: v.step || this.step || null });
     });
@@ -152,7 +185,7 @@ export class Follow {
   }
   hostStep(stepId) {
     this.step = stepId;
-    if (this.role === 'host' && this.ch) {
+    if (this.role === 'host' && this.ch && this.enabled) {
       this.ch.send('step', { step: stepId });
       setTimeout(() => this.sendView && this.sendView(), 120);
     }
@@ -161,26 +194,26 @@ export class Follow {
   // ── 연수생 ───────────────────────────────
   startFollower() {
     this.ch.on('open', () => this.ch.send('hello', {}));
-    this.ch.on('step', (d) => this.following && d.step && this.onStep && this.onStep(d.step));
+    this.ch.on('step', (d) => this.enabled && this.following && d.step && this.onStep && this.onStep(d.step));
     this.ch.on('view', (d) => {
-      if (!this.following) return;
+      if (!this.enabled || !this.following) return;
       if (d.step && this.onStep) this.onStep(d.step, true);
       requestAnimationFrame(() => this.scrollToAnchor(d));
     });
     this.ch.on('cur', (d) => {
       this.cur = d;
-      if (this.following) this.placeCursor();
+      if (this.enabled && this.following) this.placeCursor();
     });
     this.ch.on('clk', (d) => {
       this.cur = d;
-      if (!this.following) return;
+      if (!this.enabled || !this.following) return;
       this.placeCursor();
       this.ripple(d);
     });
     this.ch.on('hide', () => this.hideCursor());
     // 연수생이 직접 스크롤하면 따라가기를 잠시 멈춤
     const pause = () => {
-      if (!this.following) return;
+      if (!this.following || !this.enabled) return;
       this.following = false;
       this.scrollTarget = null;
       this.hideCursor();

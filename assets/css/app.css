@@ -581,6 +581,52 @@ select:hover { border-color: var(--ink-faint); }
 .preview-frame { width: 100%; height: min(70vh, 640px); border: 1px solid var(--hairline); border-radius: var(--r-md); background: #fff; display: block; }
 .modal.wide { width: min(980px, 100%); }
 
+/* ── AI로 보내기 메뉴 ─────────────────────────── */
+.ai-menu { position: fixed; z-index: 88; width: 240px; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-lg); box-shadow: var(--shadow-2); padding: 6px; animation: rise 0.15s ease both; }
+.ai-item { display: block; width: 100%; text-align: left; font: inherit; background: none; border: 0; border-radius: var(--r-sm); padding: 8px 10px; cursor: pointer; color: var(--ink); }
+.ai-item:hover, .ai-item:focus-visible { background: rgba(135, 131, 120, 0.12); }
+.ai-item b { display: block; font-size: 14px; font-weight: 600; }
+.ai-item span { font-size: 12px; color: var(--ink-muted); }
+
+/* ── 투표 · 워드클라우드 ───────────────────────── */
+.live-body { padding: 14px 16px 16px; }
+.poll { display: grid; gap: 8px; }
+.poll-opt { position: relative; overflow: hidden; display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; font: inherit; font-size: 15px; padding: 12px 14px; border-radius: var(--r-md); border: 1px solid var(--hairline); background: var(--surface); color: var(--ink); cursor: pointer; }
+.poll-opt:hover:not(:disabled) { border-color: var(--ink-faint); }
+.poll-opt:disabled { cursor: default; }
+.poll-opt .bar { position: absolute; left: 0; top: 0; bottom: 0; opacity: 0.18; transition: width 0.5s cubic-bezier(.2,.7,.2,1); }
+.poll-opt .lbl { position: relative; flex: 1; }
+.poll-opt .n { position: relative; font-size: 13px; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.poll-opt.mine { border-color: var(--ink); }
+.poll-opt.mine .lbl::after { content: ' ✓'; font-weight: 700; }
+.words-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.words-form input { flex: 1; min-width: 160px; max-width: 320px; }
+.cloud { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 14px; min-height: 140px; padding: 16px; border-radius: var(--r-lg); background: var(--canvas-soft); line-height: 1.2; }
+.cloud .cw { animation: rise 0.35s ease both; letter-spacing: -0.02em; }
+:root[data-present] .cloud { min-height: 260px; }
+
+/* ── 활동 타이머 ─────────────────────────────── */
+.timer-chip { position: fixed; right: 16px; top: calc(var(--top-h) + var(--notice-h, 0px) + 12px); z-index: 66; min-width: 168px; padding: 10px 16px 12px; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--hairline); box-shadow: var(--shadow-2); animation: rise 0.25s ease both; }
+.timer-chip .tl { font-size: 12px; font-weight: 600; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+.timer-chip .tn { font-size: 34px; font-weight: 700; letter-spacing: -1px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.timer-chip .tb { height: 5px; border-radius: 3px; background: var(--hairline); margin-top: 6px; overflow: hidden; }
+.timer-chip .tb i { display: block; height: 100%; background: var(--primary); transition: width 0.25s linear; }
+.timer-chip.warn .tn, .timer-chip.done .tn { color: var(--bad); }
+.timer-chip.warn .tb i { background: var(--bad); }
+.timer-chip.done { animation: pulse 0.9s ease-in-out 3; }
+@keyframes pulse { 50% { transform: scale(1.06); } }
+:root[data-present] .timer-chip { min-width: 240px; }
+:root[data-present] .timer-chip .tn { font-size: 52px; }
+@media (max-width: 600px) { .timer-chip { right: 8px; min-width: 128px; padding: 8px 12px 10px; } .timer-chip .tn { font-size: 26px; } }
+
+.prog-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) 90px 26px; gap: 8px; align-items: center; font-size: 13px; padding: 3px 0; }
+.prog-row .pn { color: var(--ink-faint); text-align: right; }
+.prog-row .pt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prog-row .pb { height: 8px; border-radius: 4px; background: var(--canvas-soft); overflow: hidden; }
+.prog-row .pb i { display: block; height: 100%; border-radius: 4px; transition: width 0.4s; }
+.prog-row .pc { text-align: right; font-variant-numeric: tabular-nums; }
+.prog-row.empty { color: var(--ink-faint); }
+
 /* ── 반응형 ─────────────────────────────────── */
 @media (max-width: 760px) {
   .hide-sm { display: none !important; }

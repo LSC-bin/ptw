@@ -83,19 +83,86 @@ export function renderCard(b, ctx) {
   if (BOOL(a.copy)) {
     const btn = el('button', { class: 'btn util', type: 'button', text: '복사' });
     btn.addEventListener('click', () => copyText(copyPayload(b.body), btn));
+    if (!BOOL(a.noai)) {
+      const ai = aiButton(() => copyPayload(b.body), ctx, '');
+      if (ai) foot.appendChild(ai);
+    }
     foot.appendChild(btn);
   }
   card.appendChild(foot);
   return card;
 }
 
-function prompt(b) {
+// ── AI로 바로 보내기 ────────────────────────────────
+// ChatGPT·Claude 는 주소에 프롬프트를 실어 보내 채팅창이 채워진 채로 열립니다.
+// Copilot·Gemini 는 채우기를 보장하지 않아 복사한 뒤 엽니다(붙여넣기 안내).
+export const AI_TOOLS = {
+  chatgpt: { name: 'ChatGPT', url: (q) => `https://chatgpt.com/?q=${encodeURIComponent(q)}`, fill: true },
+  claude: { name: 'Claude', url: (q) => `https://claude.ai/new?q=${encodeURIComponent(q)}`, fill: true },
+  copilot: { name: 'Copilot', url: (q) => `https://copilot.microsoft.com/?q=${encodeURIComponent(q)}`, fill: true },
+  gemini: { name: 'Gemini', url: () => 'https://gemini.google.com/app', fill: false },
+};
+const MAX_URL = 7000;
+export function aiButton(getText, ctx, size = 'sm') {
+  const tools = (ctx && ctx.ai && ctx.ai.length ? ctx.ai : Object.keys(AI_TOOLS)).filter((k) => AI_TOOLS[k]);
+  if (!tools.length) return null;
+  const btn = el('button', { class: `btn util ${size} ai-btn`, type: 'button', 'aria-haspopup': 'true', 'aria-expanded': 'false', text: 'AI로 보내기 ▾' });
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const old = document.querySelector('.ai-menu');
+    if (old) {
+      old.remove();
+      if (old._owner === btn) return;
+    }
+    const menu = el('div', { class: 'ai-menu', role: 'menu' });
+    menu._owner = btn;
+    tools.forEach((k) => {
+      const t = AI_TOOLS[k];
+      const item = el('button', { class: 'ai-item', type: 'button', role: 'menuitem' }, el('b', { text: t.name }), el('span', { text: t.fill ? '프롬프트가 채워진 채로 열기' : '복사한 뒤 열기 (붙여넣기)' }));
+      item.addEventListener('click', async () => {
+        const text = getText();
+        const url = t.url(text);
+        const prefill = t.fill && url.length <= MAX_URL;
+        window.open(prefill ? url : AI_TOOLS[k].url(''), '_blank', 'noopener');
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch {}
+        menu.remove();
+        toast(prefill ? `${t.name}에서 열었습니다. 내용을 확인하고 보내세요. (복사도 해 두었어요)` : `복사했습니다. ${t.name} 채팅창에 붙여넣기(Ctrl+V) 하세요.`);
+      });
+      menu.appendChild(item);
+    });
+    document.body.appendChild(menu);
+    const r = btn.getBoundingClientRect();
+    const w = 240;
+    menu.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)) + 'px';
+    const below = r.bottom + 6 + menu.offsetHeight < window.innerHeight;
+    menu.style.top = (below ? r.bottom + 6 : r.top - 6 - menu.offsetHeight) + 'px';
+    btn.setAttribute('aria-expanded', 'true');
+    const off = (ev) => {
+      if (!menu.contains(ev.target)) {
+        menu.remove();
+        btn.setAttribute('aria-expanded', 'false');
+        document.removeEventListener('click', off, true);
+        window.removeEventListener('scroll', close, true);
+      }
+    };
+    const close = () => off({ target: document.body });
+    setTimeout(() => {
+      document.addEventListener('click', off, true);
+      window.addEventListener('scroll', close, { capture: true, once: true });
+    }, 0);
+  });
+  return btn;
+}
+
+function prompt(b, ctx) {
   const text = b.body.replace(/^\n+|\n+$/g, '');
   const btn = el('button', { class: 'btn util sm', type: 'button', text: '복사' });
   btn.addEventListener('click', () => copyText(text, btn));
   return wrap(
     b,
-    el('div', { class: 'prompt' }, el('div', { class: 'prompt-head' }, el('span', { class: 't', text: b.title || '프롬프트' }), btn), el('pre', {}, el('code', { text: text })))
+    el('div', { class: 'prompt' }, el('div', { class: 'prompt-head' }, el('span', { class: 't', text: b.title || '프롬프트' }), BOOL(b.attrs.noai) ? null : aiButton(() => text, ctx), btn), el('pre', {}, el('code', { text: text })))
   );
 }
 
@@ -386,7 +453,7 @@ function slider(b) {
 // 프롬프트 조립기
 //   ? 역할 | 중학교 과학 교사 | 초등 담임교사 | *     (* 는 직접 쓰기 칸)
 //   >>>                                               (이 줄 아래는 틀. {역할} 자리에 고른 값)
-function builder(b) {
+function builder(b, ctx) {
   const [head, tpl] = b.body.split(/^>>>\s*$/m);
   const groups = [];
   for (const raw of head.split('\n')) {
@@ -441,7 +508,7 @@ function builder(b) {
   }
   update();
   copy.addEventListener('click', () => copyText(outCode.textContent, copy));
-  box.appendChild(el('div', { class: 'builder-out' }, el('div', { class: 'eyebrow', text: '완성된 프롬프트' }), el('pre', {}, outCode), copy));
+  box.appendChild(el('div', { class: 'builder-out' }, el('div', { class: 'eyebrow', text: '완성된 프롬프트' }), el('pre', {}, outCode), el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, copy, aiButton(() => outCode.textContent, ctx))));
   return wrap(b, titleEl(b), box);
 }
 
@@ -844,6 +911,149 @@ export function showPost(p, { onClose, hostClose } = {}) {
   return { close: () => back.remove(), el: back };
 }
 
+// ── 실시간 투표 ─────────────────────────────────────
+//   ::: poll 질문 {id=poll-1}
+//   - 보기 1
+//   - 보기 2
+//   :::
+function liveShell(b, ctx, title, render) {
+  const box = el('div', { class: 'live' });
+  const count = el('span', { class: 'count' });
+  box.appendChild(el('div', { class: 'live-head' }, el('span', { class: 't', text: b.title || title }), count));
+  const notice = el('div', { class: 'readonly-note', hidden: true });
+  const body = el('div', { class: 'live-body' });
+  box.append(notice, body);
+  const node = wrap(b, box);
+  const draw = () => {
+    const live = ctx.live;
+    const st = live ? live.status : 'missing';
+    const ro = !!(live && live.ended);
+    notice.hidden = !(st === 'missing' || st === 'offline' || ro);
+    notice.textContent = st === 'missing' ? '참여 기능이 아직 켜지지 않았습니다.' : st === 'offline' ? '연결이 잠시 끊겼습니다. 다시 연결되면 자동으로 이어집니다.' : '연수가 끝나 읽기 전용입니다.';
+    render({ body, count, posts: live ? live.postsFor(b.id) : [], ro: ro || st === 'missing', live });
+  };
+  ctx.registerLive(node, b.id, draw);
+  draw();
+  return node;
+}
+const voteKey = (ctx, b) => `ptw2_vote:${ctx.slug}:${b.id}:${ctx.live ? ctx.live.run : ''}`;
+
+function poll(b, ctx) {
+  const opts = b.body.split('\n').map((l) => l.match(/^\s*[-*]\s+(.+)$/)).filter(Boolean).map((m) => m[1].trim());
+  const intro = b.body.split('\n').filter((l) => l.trim() && !/^\s*[-*]\s+/.test(l)).join('\n');
+  const always = b.attrs.result === 'always';
+  return liveShell(b, ctx, '투표', ({ body, count, posts, ro, live }) => {
+    const mine = localStorage.getItem(voteKey(ctx, b));
+    const tally = opts.map(() => 0);
+    posts.forEach((p) => {
+      const i = +p.body;
+      if (i >= 0 && i < opts.length) tally[i]++;
+    });
+    const total = tally.reduce((a, n) => a + n, 0);
+    count.textContent = total ? `${total}명 참여` : '';
+    const showResult = mine != null || always || ctx.isHost() || ro;
+    const kids = [];
+    if (intro) kids.push(md(intro));
+    const list = el('div', { class: 'poll' });
+    opts.forEach((o, i) => {
+      const pct = total ? Math.round((tally[i] / total) * 100) : 0;
+      const row = el(
+        'button',
+        { class: 'poll-opt' + (String(i) === mine ? ' mine' : '') + (showResult ? ' shown' : ''), type: 'button', disabled: mine != null || ro || !live },
+        el('span', { class: 'bar', style: `width:${showResult ? pct : 0}%;background:${STICKERS[i % STICKERS.length]}` }),
+        el('span', { class: 'lbl', text: o }),
+        showResult ? el('span', { class: 'n', text: `${pct}% · ${tally[i]}` }) : null
+      );
+      row.addEventListener('click', async () => {
+        if (localStorage.getItem(voteKey(ctx, b)) != null) return;
+        try {
+          [...list.children].forEach((x) => (x.disabled = true));
+          await live.addPost({ block: b.id, kind: 'answer', name: prefs.get('name', '') || '익명', body: String(i) });
+          localStorage.setItem(voteKey(ctx, b), String(i));
+          toast('투표했습니다');
+        } catch (e) {
+          toast(e.message, true);
+        } finally {
+          live.emit('posts', {});
+        }
+      });
+      list.appendChild(row);
+    });
+    kids.push(list);
+    if (!showResult) kids.push(el('p', { class: 'small muted', style: 'margin:10px 0 0', text: '고르면 결과가 보입니다.' }));
+    body.replaceChildren(...kids);
+  });
+}
+
+// ── 워드클라우드 ────────────────────────────────────
+//   ::: words 오늘 연수를 한 단어로? {id=words-1 max=3}
+function words(b, ctx) {
+  const max = Math.max(1, Math.min(10, Number(b.attrs.max) || 3));
+  let built = false;
+  let form, input, sendBtn, left, cloudBox;
+  return liveShell(b, ctx, '한 단어로 답하기', ({ body, count, posts, ro, live }) => {
+    const sentKey = voteKey(ctx, b);
+    const sent = () => +(localStorage.getItem(sentKey) || 0);
+    if (!built) {
+      // 입력칸은 한 번만 만들고, 새 응답이 와도 구름만 다시 그립니다(입력 중 커서 유지).
+      built = true;
+      input = el('input', { type: 'text', maxlength: 20, placeholder: '단어 하나', 'aria-label': '단어' });
+      sendBtn = el('button', { class: 'btn primary', type: 'submit', text: '보내기' });
+      left = el('span', { class: 'small muted' });
+      form = el('form', { class: 'words-form' }, input, sendBtn, left);
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const w = input.value.trim();
+        if (!w) return;
+        if (sent() >= max) return toast(`최대 ${max}번까지 보낼 수 있어요`, true);
+        try {
+          sendBtn.disabled = true;
+          await ctx.live.addPost({ block: b.id, kind: 'answer', name: prefs.get('name', '') || '익명', body: w.slice(0, 20) });
+          localStorage.setItem(sentKey, String(sent() + 1));
+          if (input.value.trim() === w) input.value = '';
+        } catch (err) {
+          toast(err.message, true);
+        } finally {
+          sendBtn.disabled = false;
+          ctx.live.emit('posts', {});
+          input.focus();
+        }
+      });
+      cloudBox = el('div', { class: 'cloud', 'aria-label': '응답 단어 모음', 'aria-live': 'polite' });
+      body.replaceChildren(...[b.body.trim() ? md(b.body) : null, form, cloudBox].filter(Boolean));
+    }
+    form.hidden = ro || !live;
+    const done = sent() >= max;
+    input.disabled = done;
+    sendBtn.disabled = done;
+    left.textContent = done ? '모두 보냈어요. 고마워요!' : `${max - sent()}번 더 보낼 수 있어요`;
+    const freq = new Map();
+    posts.forEach((p) => {
+      const w = String(p.body || '').trim().replace(/[.,!?~"'()]/g, '').slice(0, 20);
+      if (!w) return;
+      const k = w.toLowerCase();
+      const cur = freq.get(k) || { w, n: 0 };
+      cur.n++;
+      freq.set(k, cur);
+    });
+    const list = [...freq.values()].sort((a, b2) => b2.n - a.n).slice(0, 80);
+    count.textContent = posts.length ? `${posts.length}개` : '';
+    const top = list[0] ? list[0].n : 1;
+    const ordered = [];
+    list.forEach((x, i) => (i % 2 ? ordered.push(x) : ordered.unshift(x)));
+    cloudBox.replaceChildren(
+      ...(ordered.length
+        ? ordered.map((x) => el('span', { class: 'cw', title: `${x.n}명`, style: `font-size:${(15 + (x.n / top) * 33).toFixed(0)}px;color:${STEP_COLORS[hashStr(x.w) % STEP_COLORS.length]};font-weight:${x.n === top ? 700 : 600}`, text: x.w }))
+        : [el('div', { class: 'live-empty', text: '아직 올라온 단어가 없습니다.' })])
+    );
+  });
+}
+function hashStr(s) {
+  let h = 0;
+  for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return h;
+}
+
 // 내려받기 상자: 수업 폴더 안 파일(또는 주소)을 목록으로
 //   files/interview-me.md | interview-me 스킬 | 원본 그대로
 function download(b, ctx) {
@@ -871,8 +1081,8 @@ function download(b, ctx) {
   return wrap(b, titleEl(b), list);
 }
 
-const RENDERERS = { md: mdBlock, card: renderCard, prompt, callout, steps: stepsBlock, compare, tabs, toggle: tabs, reveal, quiz, flip, slider, builder, embed, html: embed, image, video, qr, note, answer: liveBlock, board: liveBlock, upload: liveBlock, check: liveBlock, file: liveBlock, download };
-export const LIVE_TYPES = new Set(['answer', 'board', 'upload', 'check', 'file']);
+const RENDERERS = { md: mdBlock, card: renderCard, prompt, callout, steps: stepsBlock, compare, tabs, toggle: tabs, reveal, quiz, flip, slider, builder, embed, html: embed, image, video, qr, note, answer: liveBlock, board: liveBlock, upload: liveBlock, check: liveBlock, file: liveBlock, download, poll, words };
+export const LIVE_TYPES = new Set(['answer', 'board', 'upload', 'check', 'file', 'poll', 'words']);
 export const BLOCK_TYPES = Object.keys(RENDERERS);
 
 export function renderBlock(b, ctx) {
