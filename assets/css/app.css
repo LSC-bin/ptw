@@ -461,7 +461,7 @@ body.has-host .fab { bottom: 84px; }
 :root[data-mode='slide'] body.has-host .fab { bottom: 144px; }
 
 /* ── 진행자 막대 ─────────────────────────────── */
-.hostbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; background: #111; color: #eee; border-top: 1px solid #000; font-size: 14px; }
+.hostbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 72; background: #111; color: #eee; border-top: 1px solid #000; font-size: 14px; }
 .hostbar-in { display: flex; align-items: center; gap: 8px; padding: 8px 12px; overflow-x: auto; min-height: 60px; }
 .hostbar .lbl { font-size: 11px; color: #999; display: block; line-height: 1.2; }
 .hostbar .grp { display: flex; align-items: center; gap: 6px; padding-right: 10px; border-right: 1px solid #333; flex: none; }
@@ -472,7 +472,7 @@ body.has-host .fab { bottom: 84px; }
 .hostbar .timer { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 18px; min-width: 96px; }
 .hostbar .timer.over { color: #ff9a4d; }
 .hostbar .badge { background: var(--a-orange); color: #fff; border-radius: var(--r-full); padding: 0 7px; font-size: 12px; font-weight: 700; margin-left: 4px; }
-.host-panel { position: fixed; right: 12px; bottom: 72px; z-index: 46; width: min(420px, calc(100vw - 24px)); max-height: min(70vh, 640px); overflow: auto; background: var(--surface); color: var(--ink); border: 1px solid var(--hairline); border-radius: var(--r-xl); box-shadow: var(--shadow-2); padding: var(--sp-4); }
+.host-panel { position: fixed; right: 12px; bottom: 72px; z-index: 73; width: min(420px, calc(100vw - 24px)); max-height: min(70vh, 640px); overflow: auto; background: var(--surface); color: var(--ink); border: 1px solid var(--hairline); border-radius: var(--r-xl); box-shadow: var(--shadow-2); padding: var(--sp-4); }
 .host-panel h3 { font-size: 16px; margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center; }
 .host-panel .sec { margin-bottom: 16px; }
 .host-panel .row { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
@@ -569,7 +569,10 @@ body.has-host .fab { bottom: 84px; }
   .flip-face { backface-visibility: visible; }
   .embed iframe { display: none; }
   .embed::after { content: '(체험 화면은 웹에서 확인하세요)'; display: block; padding: 12px; color: #555; }
-  a { color: #000; text-decoration: underline; }
+  .md a { color: #000; text-decoration: underline; }
+  .hero .cta, .prompt-head .btn, .embed-head .btn, .ov-item { text-decoration: none; }
+  .hero .cta { display: none; }
+  .step-num, .compare .col-head, .steps-list > li::before, .ov-item .num, .pill, .callout { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   pre { white-space: pre-wrap; }
   .locked-box { display: none; }
 }
