@@ -539,7 +539,9 @@ body.has-host .fab { bottom: 84px; }
 
 
 /* ── 실시간 따라가기: 진행자 커서·클릭 ─────────────── */
-.host-cursor { position: fixed; left: 0; top: 0; z-index: 68; pointer-events: none; transition: transform 0.11s linear; will-change: transform; display: flex; align-items: flex-start; }
+.host-cursor { position: fixed; left: 0; top: 0; z-index: 68; pointer-events: none; will-change: transform; display: flex; align-items: flex-start; }
+.host-cursor.fade { animation: cursorFade 1.6s ease forwards; }
+@keyframes cursorFade { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
 .host-cursor svg { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.25)); margin: -2px 0 0 -3px; }
 .host-cursor span { margin: 16px 0 0 -2px; background: var(--primary); color: #fff; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: var(--r-full); white-space: nowrap; box-shadow: var(--shadow-1); }
 .host-ripple { position: fixed; z-index: 67; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; border: 3px solid var(--primary); pointer-events: none; animation: ripple 0.65s ease-out forwards; }
