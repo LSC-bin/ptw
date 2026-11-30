@@ -1,6 +1,6 @@
 // 수업 페이지 컨트롤러: 불러오기 → 그리기 → 보기 방식/목차/진행률 → 실시간(따라가기·잠금·공지·스포트라이트) → 진행자 도구
 import { parseLesson } from './parse.js';
-import { el, toast, mdInto, copyText } from './md.js';
+import { el, toast, mdInto, copyText, ask } from './md.js';
 import { renderBlock, renderCard, STICKERS, STEP_COLORS, LIVE_TYPES, showPost, qrSvg, stickers } from './blocks.js';
 import { prefs, applyPrefs } from './prefs.js';
 import { Live } from './live.js';
@@ -235,8 +235,8 @@ function renderSteps() {
     if (step.min) {
       if (isHost()) {
         const pill = el('button', { class: 'pill plain pill-btn', type: 'button', title: `${step.min}분 활동 타이머 시작`, text: `⏱ ${step.min}분` });
-        pill.addEventListener('click', () => {
-          if (state() && state().timer && timerLeft(state().timer) > 0 && !confirm('진행 중인 타이머를 새로 시작할까요?')) return;
+        pill.addEventListener('click', async () => {
+          if (state() && state().timer && timerLeft(state().timer) > 0 && !(await ask('진행 중인 타이머를 새로 시작할까요?', { ok: '새로 시작' }))) return;
           setTimer(step.min * 60, step.title);
         });
         meta.appendChild(pill);
@@ -1010,7 +1010,7 @@ function fillHostPanel(p) {
     return b2;
   };
   const resetState = cleanBtn('이 수업 처음 상태로', async () => {
-    if (!confirm('따라가기·공지·크게 띄우기·타이머를 끄고, 열어 둔 잠금 단계를 다시 잠급니다. 참여 기록은 그대로 둡니다. 진행할까요?')) return;
+    if (!(await ask('따라가기·공지·크게 띄우기·타이머를 끄고, 열어 둔 잠금 단계를 다시 잠급니다.\n참여 기록은 그대로 둡니다.', { ok: '처음 상태로' }))) return;
     try {
       await S.live.setState({ follow: false, notice: '', spotlight: null, timer: null, unlocked: [], ended: false, step: null });
       toast('처음 상태로 돌렸습니다');
@@ -1024,7 +1024,7 @@ function fillHostPanel(p) {
         const n = await S.live.cleanupCount(scope);
         const what = { run: `이번 회차(${S.live.run})의 참여 기록`, old: '이 수업의 지난 회차 참여 기록', test: '시험용 수업(zz-로 시작)의 모든 기록과 파일' }[scope];
         if (!n.posts && scope !== 'test') return toast('지울 기록이 없습니다');
-        if (!confirm(`${what}을 지웁니다.\n글 ${n.posts}개${n.files ? `, 그림·파일 ${n.files}개` : ''}\n지운 기록은 되돌릴 수 없습니다. 먼저 [참여 결과 CSV]로 받아 두셔도 됩니다.\n진행할까요?`)) return;
+        if (!(await ask(`${what}을 지웁니다.\n글 ${n.posts}개${n.files ? `, 그림·파일 ${n.files}개` : ''}\n\n지운 기록은 되돌릴 수 없습니다. 먼저 [참여 결과 CSV]로 받아 두셔도 됩니다.`, { ok: '지우기', danger: true }))) return;
         const r = await S.live.cleanup(scope);
         toast(`글 ${r.posts}개, 파일 ${r.files}개를 지웠습니다`);
         fillHostPanel(p);
@@ -1037,7 +1037,7 @@ function fillHostPanel(p) {
   spotOff.addEventListener('click', () => hostSet({ spotlight: null }));
   const run = el('button', { class: 'btn util sm', type: 'button', text: '새 회차 시작' });
   run.addEventListener('click', async () => {
-    if (!confirm('새 회차를 시작할까요? 지금까지 올라온 참여 내용은 이전 회차로 남고 화면에서는 비워집니다.')) return;
+    if (!(await ask('새 회차를 시작할까요?\n지금까지 올라온 참여 내용은 이전 회차로 남고 화면에서는 비워집니다.', { ok: '새 회차 시작' }))) return;
     try {
       await S.live.newRun();
       S.hostStepAt = Date.now();

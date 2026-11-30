@@ -143,6 +143,7 @@ kbd { border: 1px solid var(--hairline); border-bottom-width: 2px; border-radius
 .btn:disabled { opacity: 0.5; cursor: default; transform: none; }
 .btn.primary { background: var(--primary); color: var(--on-primary); box-shadow: none; }
 .btn.primary:active { background: var(--primary-active); }
+.btn.primary.danger { background: var(--bad); }
 .btn.util { border-radius: var(--r-md); border-color: var(--hairline); box-shadow: none; padding: 4px 14px; min-height: 34px; font-size: 14px; }
 .btn.util.on { background: var(--ink); color: var(--canvas); border-color: var(--ink); }
 .btn.ghost { background: transparent; box-shadow: none; border-color: transparent; }
