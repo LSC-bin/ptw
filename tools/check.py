@@ -15,8 +15,8 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LESSONS = os.path.join(ROOT, 'lessons')
-BLOCKS = {'md', 'card', 'prompt', 'callout', 'steps', 'compare', 'tabs', 'toggle', 'reveal', 'quiz', 'flip', 'slider', 'builder', 'embed', 'html', 'image', 'video', 'qr', 'note', 'answer', 'board', 'upload', 'check', 'file', 'download'}
-LIVE = {'answer', 'board', 'upload', 'check', 'file'}
+BLOCKS = {'md', 'card', 'prompt', 'callout', 'steps', 'compare', 'tabs', 'toggle', 'reveal', 'quiz', 'flip', 'slider', 'builder', 'embed', 'html', 'image', 'video', 'qr', 'note', 'answer', 'board', 'upload', 'check', 'file', 'download', 'poll', 'words'}
+LIVE = {'answer', 'board', 'upload', 'check', 'file', 'poll', 'words'}
 FENCE = re.compile(r'^\s*(`{3,}|~{3,})')
 ATTR = re.compile(r'([\w-]+)(?:=(?:"([^"]*)"|\'([^\']*)\'|(\S+)))?')
 
@@ -135,6 +135,8 @@ def check(slug):
                     errs.append(f'{ln}행: 슬라이더 줄 형식이 틀렸습니다 → "{l.strip()}" (예: A | 이름 | 0..10 = 5)')
             if not any(l.strip().startswith('=') for l in body.split('\n')):
                 warns.append(f'{ln}행: 슬라이더에 결과(= 식) 줄이 없습니다')
+        if t == 'poll' and len(re.findall(r'^\s*[-*]\s+\S', body, re.M)) < 2:
+            errs.append(f'{ln}행: 투표 보기(- 보기)가 2개 미만입니다')
         if t == 'builder' and not re.search(r'^\s*\?', body, re.M):
             errs.append(f'{ln}행: 조립기에 "? 이름 | 보기" 줄이 없습니다')
         if t in ('compare', 'tabs', 'toggle', 'reveal', 'flip') and '|||' not in body and t != 'flip':

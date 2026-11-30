@@ -68,10 +68,13 @@ async function boot() {
       renderTop();
       toast('직접 움직여서 따라가기를 잠시 껐습니다. 위쪽 [따라가기] 단추로 다시 켤 수 있어요.');
     },
-    onCount: (n) => {
+    onCount: (n, people) => {
       S.viewers = n;
+      S.people = people;
       const v = document.querySelector('.hostbar .viewers');
       if (v) v.textContent = `${n}명`;
+      const box = document.querySelector('.host-panel .progress-box');
+      if (box) box.replaceChildren(...progressRows());
     },
   });
 
@@ -200,6 +203,7 @@ function ctxFor(step) {
     base: S.base,
     live: S.live,
     step,
+    ai: String(S.lesson.meta.ai || '').split(/[\s,]+/).filter(Boolean),
     isHost,
     shareUrl,
     onFav: () => {},
@@ -550,7 +554,11 @@ function go(i, { scroll, noPush } = {}) {
   if (isHost() && S.follow && S.follow.role === 'host') S.follow.hostStep(step.id);
 }
 
+function reportStep() {
+  if (S.follow && S.follow.role === 'part') S.follow.setPresence({ step: S.lesson.steps[S.cur]?.id || '', name: prefs.get('name', '') });
+}
 function markSeen(i) {
+  reportStep();
   const s = S.lesson.steps[i];
   if (!s || isLocked(s)) return;
   if (!prefs.seen(S.slug)[s.id]) {
@@ -626,6 +634,8 @@ function onState(st) {
   renderNotice();
   renderFab();
   renderSpot(st && st.spotlight);
+  renderTimer(st && !st.ended ? st.timer : null);
+  syncFollow();
   renderHostBar();
   if (st && st.follow && S.followOn && !isHost()) followTo(st.step);
   syncFollow();
@@ -633,11 +643,15 @@ function onState(st) {
 }
 
 // 진행자가 따라가기를 켜면 실시간 채널(웹소켓)에 연결하고, 끄면 끊습니다.
+// 진행 중인 회차가 있으면 실시간 채널에 연결해 '지금 보는 단계'를 알리고(진행 현황),
+// 진행자가 [따라가기]를 켰을 때만 커서·스크롤을 주고받습니다.
 function syncFollow() {
   const st = state();
-  const want = !!(st && st.follow && !st.ended && S.live.status === 'ok');
-  if (!want) return S.follow.stop();
+  const active = !!(st && !st.ended && S.live.status === 'ok');
+  if (!active) return S.follow.stop();
+  if (!isHost()) S.follow.setPresence({ step: S.lesson.steps[S.cur]?.id || '', name: prefs.get('name', '') });
   S.follow.start(isHost() ? 'host' : 'part');
+  S.follow.setEnabled(!!st.follow);
   if (isHost()) S.follow.step = st.step;
   else S.follow.setFollowing(S.followOn);
 }
@@ -658,7 +672,69 @@ function renderNotice() {
   requestAnimationFrame(() => {
     const h = msg ? S.noticeEl.offsetHeight : 0;
     root.style.scrollPaddingTop = `calc(var(--top-h) + ${h + 16}px)`;
+    root.style.setProperty('--notice-h', h + 'px');
   });
+}
+
+// ── 활동 타이머: 진행자가 맞추면 모든 화면 오른쪽 위에 같은 카운트다운 ──
+let timerTick = null;
+let timerKey = '';
+function renderTimer(t) {
+  const key = t ? JSON.stringify(t) : '';
+  if (key === timerKey) return;
+  timerKey = key;
+  clearInterval(timerTick);
+  let box = document.querySelector('.timer-chip');
+  if (!t || !t.end) {
+    box?.remove();
+    return;
+  }
+  if (!box) {
+    box = el('div', { class: 'timer-chip', role: 'timer', 'aria-live': 'off' });
+    document.body.appendChild(box);
+  }
+  const label = el('div', { class: 'tl', text: t.label || '활동 시간' });
+  const num = el('div', { class: 'tn' });
+  const bar = el('div', { class: 'tb' }, el('i'));
+  box.replaceChildren(label, num, bar);
+  let rang = false;
+  const tick = () => {
+    const left = Math.max(0, Math.round((t.end - Date.now()) / 1000));
+    num.textContent = left > 0 ? `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}` : '시간 종료!';
+    bar.firstChild.style.width = `${t.total ? Math.min(100, (left / t.total) * 100) : 0}%`;
+    box.classList.toggle('warn', left > 0 && left <= 10);
+    box.classList.toggle('done', left === 0);
+    if (left === 0 && !rang) {
+      rang = true;
+      chime();
+      if (Date.now() - t.end > 60000) box.remove();
+    }
+  };
+  tick();
+  timerTick = setInterval(tick, 250);
+}
+function chime() {
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    [880, 660, 880].forEach((f, i) => {
+      const o = ac.createOscillator();
+      const g = ac.createGain();
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, ac.currentTime + i * 0.25);
+      g.gain.exponentialRampToValueAtTime(0.2, ac.currentTime + i * 0.25 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + i * 0.25 + 0.22);
+      o.connect(g).connect(ac.destination);
+      o.start(ac.currentTime + i * 0.25);
+      o.stop(ac.currentTime + i * 0.25 + 0.25);
+    });
+  } catch {}
+}
+async function setTimer(sec, label) {
+  try {
+    await S.live.setState({ timer: sec ? { end: Date.now() + sec * 1000, total: sec, label: label || '' } : null });
+  } catch (e) {
+    toast(/timer/.test(e.message) ? '타이머가 아직 켜지지 않았습니다 (supabase/live-2.sql 실행 필요)' : e.message, true);
+  }
 }
 
 function renderSpot(sp) {
@@ -751,7 +827,7 @@ function renderHostBar() {
       el('div', { class: 'grp' }, el('div', {}, el('span', { class: 'lbl', text: '진행자' }), el('b', { text: status }))),
       el('div', { class: 'grp' }, el('div', {}, el('span', { class: 'lbl', text: '지금 단계 시간' }), timer)),
       el('div', { class: 'grp' }, sel, follow),
-      st.follow ? el('div', { class: 'grp' }, el('div', {}, el('span', { class: 'lbl', text: '실시간으로 보는 사람' }), el('b', { class: 'viewers', text: `${S.viewers || 0}명` }))) : null,
+      S.follow && S.follow.active ? el('div', { class: 'grp' }, el('div', {}, el('span', { class: 'lbl', text: '접속한 연수생' }), el('b', { class: 'viewers', text: `${S.viewers || 0}명` }))) : null,
       el('div', { class: 'grp' }, tools)
     )
   );
@@ -823,6 +899,29 @@ function fillHostPanel(p) {
       .forEach((b) => checks.push(el('div', { class: 'lock-row' }, el('span', { text: `${i + 1}단계 · ${b.title || '다 했어요'}` }), el('b', { text: `${S.live.postsFor(b.id).length}명` }))))
   );
 
+  // 활동 타이머
+  const tLabel = el('input', { type: 'text', maxlength: 40, placeholder: '무엇을 하는 시간인가요? (예: 그림 만들기)', value: (st.timer && st.timer.label) || '' });
+  const tMin = el('input', { type: 'text', inputmode: 'numeric', maxlength: 3, placeholder: '분', style: 'width:64px' });
+  const presets = [1, 3, 5, 10].map((m) => {
+    const b2 = el('button', { class: 'btn util sm', type: 'button', text: `${m}분` });
+    b2.addEventListener('click', () => setTimer(m * 60, tLabel.value.trim()));
+    return b2;
+  });
+  const tGo = el('button', { class: 'btn util sm', type: 'button', text: '시작' });
+  tGo.addEventListener('click', () => {
+    const m = parseFloat(tMin.value);
+    if (!(m > 0 && m <= 180)) return toast('1~180분 사이로 적어 주세요', true);
+    setTimer(Math.round(m * 60), tLabel.value.trim());
+  });
+  const tPlus = el('button', { class: 'btn util sm', type: 'button', text: '+1분', disabled: !(st.timer && st.timer.end) });
+  tPlus.addEventListener('click', () => {
+    const t = st.timer;
+    const end = Math.max(Date.now(), t.end) + 60000;
+    S.live.setState({ timer: { ...t, end, total: Math.max(t.total, Math.round((end - Date.now()) / 1000)) } }).catch((e) => toast(e.message, true));
+  });
+  const tStop = el('button', { class: 'btn ghost sm', type: 'button', text: '끄기', disabled: !(st.timer && st.timer.end) });
+  tStop.addEventListener('click', () => setTimer(0));
+
   const spotOff = el('button', { class: 'btn util sm', type: 'button', text: '크게 띄운 것 내리기', disabled: !st.spotlight });
   spotOff.addEventListener('click', () => hostSet({ spotlight: null }));
   const run = el('button', { class: 'btn util sm', type: 'button', text: '새 회차 시작' });
@@ -846,11 +945,32 @@ function fillHostPanel(p) {
   p.replaceChildren(
     head,
     sec(`도움 요청 (${helps.length})`, ...helpList),
+    sec('연수생 위치 (지금 보는 단계)', el('div', { class: 'progress-box' }, ...progressRows())),
     sec('단계 잠금', ...lockRows),
     sec('공지', notice, el('div', { class: 'row', style: 'margin-top:6px' }, nOn, nOff)),
+    sec('활동 타이머', tLabel, el('div', { class: 'row', style: 'margin-top:6px' }, ...presets), el('div', { class: 'row' }, tMin, tGo, tPlus, tStop)),
     checks.length ? sec('다 했어요 현황', ...checks) : null,
     sec('회차 · 기록', el('div', { class: 'row' }, spotOff, qr), el('div', { class: 'row' }, run, end, csv), el('p', { class: 'small muted', text: `현재 회차: ${S.live.run} · 참여 글 ${S.live.posts.size}개` }))
   );
+}
+
+function progressRows() {
+  const people = S.people || [];
+  if (!S.follow || !S.follow.active) return [el('p', { class: 'small muted', text: '진행 중인 회차가 없어 위치를 알 수 없습니다. 따라가기나 공지를 한 번 쓰면 회차가 시작됩니다.' })];
+  if (!people.length) return [el('p', { class: 'small muted', text: '접속한 연수생이 없습니다.' })];
+  const max = Math.max(1, ...S.lesson.steps.map((s) => people.filter((p) => p.step === s.id).length));
+  return S.lesson.steps.map((s, i) => {
+    const here = people.filter((p) => p.step === s.id);
+    const names = here.map((p) => p.name).filter(Boolean);
+    return el(
+      'div',
+      { class: 'prog-row' + (here.length ? '' : ' empty'), title: names.join(', ') },
+      el('span', { class: 'pn', text: `${i + 1}` }),
+      el('span', { class: 'pt', text: s.title }),
+      el('span', { class: 'pb' }, el('i', { style: `width:${(here.length / max) * 100}%;background:${STEP_COLORS[i % STEP_COLORS.length]}` })),
+      el('b', { class: 'pc', text: String(here.length) })
+    );
+  });
 }
 
 async function exportCsv() {
