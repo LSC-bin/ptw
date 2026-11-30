@@ -63,6 +63,7 @@ async function boot() {
       if (root.dataset.mode === 'slide') go(i, { noPush: true });
       else if (!fromView) go(i, { scroll: true, noPush: true });
     },
+    onKick: () => S.live.refreshState(),
     onPause: () => {
       S.followOn = false;
       renderTop();
@@ -84,6 +85,7 @@ async function boot() {
   render();
   if (hasLive || S.live.isHost) {
     S.live.on('state', onState);
+    S.live.on('clock', () => renderTimer(state() && !state().ended ? state().timer : null, true));
     let helpN = 0;
     S.live.on('posts', () => {
       S.liveRegs.forEach((r) => r.render());
@@ -230,7 +232,16 @@ function renderSteps() {
     const sec = el('section', { class: 'step wrap', id: step.id, 'data-i': i, 'aria-labelledby': step.id + '-h' });
     const color = STEP_COLORS[i % STEP_COLORS.length];
     const meta = el('div', { class: 'step-meta' });
-    if (step.min) meta.appendChild(el('span', { class: 'pill plain', text: `${step.min}분` }));
+    if (step.min) {
+      if (isHost()) {
+        const pill = el('button', { class: 'pill plain pill-btn', type: 'button', title: `${step.min}분 활동 타이머 시작`, text: `⏱ ${step.min}분` });
+        pill.addEventListener('click', () => {
+          if (state() && state().timer && timerLeft(state().timer) > 0 && !confirm('진행 중인 타이머를 새로 시작할까요?')) return;
+          setTimer(step.min * 60, step.title);
+        });
+        meta.appendChild(pill);
+      } else meta.appendChild(el('span', { class: 'pill plain', text: `${step.min}분` }));
+    }
     if (step.lock) meta.appendChild(el('span', { class: 'pill ' + (isLocked(step) ? 'warn' : 'plain'), text: isLocked(step) ? '잠김' : isHost() ? (state() && (state().unlocked || []).includes(step.id) ? '열림' : '잠금 단계') : '열림' }));
     sec.appendChild(el('div', { class: 'step-head' }, el('div', { class: 'step-num', style: `background:${color}`, text: step.icon || String(i + 1) }), el('div', {}, el('div', { class: 'eyebrow', text: `${i + 1}단계` }), el('h2', { id: step.id + '-h', text: step.title }), meta)));
     if (isLocked(step)) {
@@ -677,15 +688,25 @@ function renderNotice() {
 }
 
 // ── 활동 타이머: 진행자가 맞추면 모든 화면 오른쪽 위에 같은 카운트다운 ──
+// timer = { end(서버 시각 ms), total(초), label, paused?(멈췄을 때 남은 초) }
+// 시간은 S.live.now()(서버 시계로 보정한 시각)로 세서 기기 시계가 틀려도 같게 보입니다.
+const TIMER_HIDE_AFTER = 30000; // 끝난 뒤 이만큼 지나면 상자를 내림
 let timerTick = null;
 let timerKey = '';
-function renderTimer(t) {
+const fmtSec = (n) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+const nowMs = () => (S.live ? S.live.now() : Date.now());
+function timerLeft(t) {
+  if (!t) return 0;
+  if (t.paused != null) return Math.max(0, Math.round(t.paused));
+  return Math.max(0, Math.round((t.end - nowMs()) / 1000));
+}
+function renderTimer(t, force) {
   const key = t ? JSON.stringify(t) : '';
-  if (key === timerKey) return;
+  if (key === timerKey && !force) return;
   timerKey = key;
   clearInterval(timerTick);
   let box = document.querySelector('.timer-chip');
-  if (!t || !t.end) {
+  if (!t || !t.end || (t.paused == null && nowMs() - t.end > TIMER_HIDE_AFTER)) {
     box?.remove();
     return;
   }
@@ -693,35 +714,71 @@ function renderTimer(t) {
     box = el('div', { class: 'timer-chip', role: 'timer', 'aria-live': 'off' });
     document.body.appendChild(box);
   }
-  const label = el('div', { class: 'tl', text: t.label || '활동 시간' });
+  box.classList.toggle('mini', !!prefs.get('timerMini', false));
+  const label = el('div', { class: 'tl', text: (t.paused != null ? '⏸ ' : '') + (t.label || '활동 시간') });
   const num = el('div', { class: 'tn' });
   const bar = el('div', { class: 'tb' }, el('i'));
-  box.replaceChildren(label, num, bar);
-  let rang = false;
+  const fold = el('button', { class: 'tfold', type: 'button', title: '접기/펴기', 'aria-label': '타이머 접기 또는 펴기', text: '–' });
+  fold.addEventListener('click', () => {
+    const mini = !box.classList.contains('mini');
+    box.classList.toggle('mini', mini);
+    fold.textContent = mini ? '+' : '–';
+    prefs.set('timerMini', mini);
+  });
+  fold.textContent = box.classList.contains('mini') ? '+' : '–';
+  box.replaceChildren(fold, label, num, bar);
+  let alerted = nowMs() - t.end > 3000; // 페이지를 늦게 연 경우 알림 생략
   const tick = () => {
-    const left = Math.max(0, Math.round((t.end - Date.now()) / 1000));
-    num.textContent = left > 0 ? `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}` : '시간 종료!';
+    const left = timerLeft(t);
+    num.textContent = left > 0 || t.paused != null ? fmtSec(left) : '시간 종료!';
     bar.firstChild.style.width = `${t.total ? Math.min(100, (left / t.total) * 100) : 0}%`;
-    box.classList.toggle('warn', left > 0 && left <= 10);
-    box.classList.toggle('done', left === 0);
-    if (left === 0 && !rang) {
-      rang = true;
-      chime();
-      if (Date.now() - t.end > 60000) box.remove();
+    box.classList.toggle('warn', t.paused == null && left > 0 && left <= 10);
+    box.classList.toggle('done', t.paused == null && left === 0);
+    box.classList.toggle('paused', t.paused != null);
+    if (t.paused == null && left === 0) {
+      if (!alerted) {
+        alerted = true;
+        timeUpAlert(t.label);
+      }
+      if (nowMs() - t.end > TIMER_HIDE_AFTER) {
+        clearInterval(timerTick);
+        box.remove();
+      }
     }
   };
   tick();
-  timerTick = setInterval(tick, 250);
+  if (t.paused == null) timerTick = setInterval(tick, 250);
 }
+// 시간 종료: 화면 전체 띠 + 진동 + 소리(소리는 브라우저가 허용할 때만)
+function timeUpAlert(label) {
+  const band = el('div', { class: 'timeup', role: 'alert' }, el('b', { text: '⏰ 시간 종료' }), label ? el('span', { text: label }) : null);
+  document.body.appendChild(band);
+  setTimeout(() => band.classList.add('out'), 2600);
+  setTimeout(() => band.remove(), 3200);
+  try {
+    navigator.vibrate && navigator.vibrate([250, 120, 250]);
+  } catch {}
+  chime();
+}
+let audioCtx = null;
+// 브라우저는 화면을 한 번 누르기 전에는 소리를 막으므로, 첫 터치·클릭 때 소리 장치를 미리 깨워 둡니다.
+function unlockAudio() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  } catch {}
+}
+['pointerdown', 'keydown', 'touchstart'].forEach((ev) => addEventListener(ev, unlockAudio, { once: true, passive: true }));
 function chime() {
   try {
-    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const ac = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === 'suspended') ac.resume();
     [880, 660, 880].forEach((f, i) => {
       const o = ac.createOscillator();
       const g = ac.createGain();
       o.frequency.value = f;
       g.gain.setValueAtTime(0.0001, ac.currentTime + i * 0.25);
-      g.gain.exponentialRampToValueAtTime(0.2, ac.currentTime + i * 0.25 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.25, ac.currentTime + i * 0.25 + 0.02);
       g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + i * 0.25 + 0.22);
       o.connect(g).connect(ac.destination);
       o.start(ac.currentTime + i * 0.25);
@@ -729,12 +786,34 @@ function chime() {
     });
   } catch {}
 }
-async function setTimer(sec, label) {
+async function putTimer(timer) {
   try {
-    await S.live.setState({ timer: sec ? { end: Date.now() + sec * 1000, total: sec, label: label || '' } : null });
+    await S.live.setState({ timer });
+    S.follow?.kick();
   } catch (e) {
     toast(/timer/.test(e.message) ? '타이머가 아직 켜지지 않았습니다 (supabase/live-2.sql 실행 필요)' : e.message, true);
   }
+}
+function setTimer(sec, label) {
+  return putTimer(sec ? { end: nowMs() + sec * 1000, total: sec, label: label || '' } : null);
+}
+function pauseTimer() {
+  const t = state() && state().timer;
+  if (!t || t.paused != null) return;
+  putTimer({ ...t, paused: timerLeft(t) });
+}
+function resumeTimer() {
+  const t = state() && state().timer;
+  if (!t || t.paused == null) return;
+  const { paused, ...rest } = t;
+  putTimer({ ...rest, end: nowMs() + paused * 1000 });
+}
+function addMinute() {
+  const t = state() && state().timer;
+  if (!t) return;
+  if (t.paused != null) return putTimer({ ...t, paused: t.paused + 60, total: Math.max(t.total, t.paused + 60) });
+  const end = Math.max(nowMs(), t.end) + 60000;
+  putTimer({ ...t, end, total: Math.max(t.total, Math.round((end - nowMs()) / 1000)) });
 }
 
 function renderSpot(sp) {
@@ -839,6 +918,7 @@ async function hostSet(patch) {
   try {
     if (patch.step && patch.step !== (state() || {}).step) S.hostStepAt = Date.now();
     await S.live.setState(patch);
+    if (!('step' in patch && Object.keys(patch).length === 1)) S.follow?.kick();
   } catch (e) {
     toast(e.message, true);
   }
@@ -900,7 +980,8 @@ function fillHostPanel(p) {
   );
 
   // 활동 타이머
-  const tLabel = el('input', { type: 'text', maxlength: 40, placeholder: '무엇을 하는 시간인가요? (예: 그림 만들기)', value: (st.timer && st.timer.label) || '' });
+  const tm = st.timer && st.timer.end ? st.timer : null;
+  const tLabel = el('input', { type: 'text', maxlength: 40, placeholder: '무엇을 하는 시간인가요? (예: 그림 만들기)', value: (tm && tm.label) || '' });
   const tMin = el('input', { type: 'text', inputmode: 'numeric', maxlength: 3, placeholder: '분', style: 'width:64px' });
   const presets = [1, 3, 5, 10].map((m) => {
     const b2 = el('button', { class: 'btn util sm', type: 'button', text: `${m}분` });
@@ -913,14 +994,44 @@ function fillHostPanel(p) {
     if (!(m > 0 && m <= 180)) return toast('1~180분 사이로 적어 주세요', true);
     setTimer(Math.round(m * 60), tLabel.value.trim());
   });
-  const tPlus = el('button', { class: 'btn util sm', type: 'button', text: '+1분', disabled: !(st.timer && st.timer.end) });
-  tPlus.addEventListener('click', () => {
-    const t = st.timer;
-    const end = Math.max(Date.now(), t.end) + 60000;
-    S.live.setState({ timer: { ...t, end, total: Math.max(t.total, Math.round((end - Date.now()) / 1000)) } }).catch((e) => toast(e.message, true));
-  });
-  const tStop = el('button', { class: 'btn ghost sm', type: 'button', text: '끄기', disabled: !(st.timer && st.timer.end) });
+  const running = tm && (tm.paused != null || timerLeft(tm) > 0);
+  const tPause = el('button', { class: 'btn util sm', type: 'button', text: tm && tm.paused != null ? '다시 시작' : '일시정지', disabled: !running });
+  tPause.addEventListener('click', () => (tm.paused != null ? resumeTimer() : pauseTimer()));
+  const tPlus = el('button', { class: 'btn util sm', type: 'button', text: '+1분', disabled: !tm });
+  tPlus.addEventListener('click', addMinute);
+  const tStop = el('button', { class: 'btn ghost sm', type: 'button', text: '끄기', disabled: !tm });
   tStop.addEventListener('click', () => setTimer(0));
+  const clockNote = el('p', { class: 'small muted', style: 'margin:6px 0 0', text: S.live.offset ? `서버 시계로 보정 중 (이 기기와 ${(S.live.offset / 1000).toFixed(1)}초 차이)` : '단계 제목 옆 「○분」을 눌러도 그 시간으로 바로 시작합니다.' });
+
+  // 정리 도구
+  const cleanBtn = (text, fn) => {
+    const b2 = el('button', { class: 'btn util sm', type: 'button', text });
+    b2.addEventListener('click', fn);
+    return b2;
+  };
+  const resetState = cleanBtn('이 수업 처음 상태로', async () => {
+    if (!confirm('따라가기·공지·크게 띄우기·타이머를 끄고, 열어 둔 잠금 단계를 다시 잠급니다. 참여 기록은 그대로 둡니다. 진행할까요?')) return;
+    try {
+      await S.live.setState({ follow: false, notice: '', spotlight: null, timer: null, unlocked: [], ended: false, step: null });
+      toast('처음 상태로 돌렸습니다');
+    } catch (e) {
+      toast(e.message, true);
+    }
+  });
+  const cleanScope = (scope, label) =>
+    cleanBtn(label, async () => {
+      try {
+        const n = await S.live.cleanupCount(scope);
+        const what = { run: `이번 회차(${S.live.run})의 참여 기록`, old: '이 수업의 지난 회차 참여 기록', test: '시험용 수업(zz-로 시작)의 모든 기록과 파일' }[scope];
+        if (!n.posts && scope !== 'test') return toast('지울 기록이 없습니다');
+        if (!confirm(`${what}을 지웁니다.\n글 ${n.posts}개${n.files ? `, 그림·파일 ${n.files}개` : ''}\n지운 기록은 되돌릴 수 없습니다. 먼저 [참여 결과 CSV]로 받아 두셔도 됩니다.\n진행할까요?`)) return;
+        const r = await S.live.cleanup(scope);
+        toast(`글 ${r.posts}개, 파일 ${r.files}개를 지웠습니다`);
+        fillHostPanel(p);
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
 
   const spotOff = el('button', { class: 'btn util sm', type: 'button', text: '크게 띄운 것 내리기', disabled: !st.spotlight });
   spotOff.addEventListener('click', () => hostSet({ spotlight: null }));
@@ -948,9 +1059,16 @@ function fillHostPanel(p) {
     sec('연수생 위치 (지금 보는 단계)', el('div', { class: 'progress-box' }, ...progressRows())),
     sec('단계 잠금', ...lockRows),
     sec('공지', notice, el('div', { class: 'row', style: 'margin-top:6px' }, nOn, nOff)),
-    sec('활동 타이머', tLabel, el('div', { class: 'row', style: 'margin-top:6px' }, ...presets), el('div', { class: 'row' }, tMin, tGo, tPlus, tStop)),
+    sec('활동 타이머', tLabel, el('div', { class: 'row', style: 'margin-top:6px' }, ...presets), el('div', { class: 'row' }, tMin, tGo, tPause, tPlus, tStop), clockNote),
     checks.length ? sec('다 했어요 현황', ...checks) : null,
-    sec('회차 · 기록', el('div', { class: 'row' }, spotOff, qr), el('div', { class: 'row' }, run, end, csv), el('p', { class: 'small muted', text: `현재 회차: ${S.live.run} · 참여 글 ${S.live.posts.size}개` }))
+    sec('회차 · 기록', el('div', { class: 'row' }, spotOff, qr), el('div', { class: 'row' }, run, end, csv), el('p', { class: 'small muted', text: `현재 회차: ${S.live.run} · 참여 글 ${S.live.posts.size}개` })),
+    sec(
+      '정리',
+      el('div', { class: 'row' }, resetState),
+      el('div', { class: 'row' }, cleanScope('run', '이번 회차 기록 지우기'), cleanScope('old', '지난 회차 기록 지우기')),
+      el('div', { class: 'row' }, cleanScope('test', '시험 기록(zz-) 지우기')),
+      el('p', { class: 'small muted', text: '그림·파일 저장소의 해당 파일도 함께 지웁니다.' })
+    )
   );
 }
 

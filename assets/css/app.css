@@ -629,6 +629,24 @@ select:hover { border-color: var(--ink-faint); }
 .prog-row .pc { text-align: right; font-variant-numeric: tabular-nums; }
 .prog-row.empty { color: var(--ink-faint); }
 
+/* 타이머: 접기·일시정지·시간 종료 띠 */
+.timer-chip .tfold { position: absolute; top: 4px; right: 6px; width: 22px; height: 22px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink-muted); font: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
+.timer-chip .tfold:hover { background: rgba(135, 131, 120, 0.12); }
+.timer-chip { position: fixed; }
+.timer-chip.mini { min-width: 0; padding: 6px 34px 6px 12px; }
+.timer-chip.mini .tl, .timer-chip.mini .tb { display: none; }
+.timer-chip.mini .tn { font-size: 18px; letter-spacing: -0.3px; }
+.timer-chip.paused .tn { color: var(--ink-muted); }
+.timer-chip.paused .tb i { background: var(--ink-faint); }
+.timeup { position: fixed; left: 0; right: 0; top: 0; z-index: 96; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 18px 16px; background: var(--bad); color: #fff; font-size: 20px; box-shadow: var(--shadow-2); animation: dropIn 0.3s ease both; transition: opacity 0.5s, transform 0.5s; }
+.timeup b { font-size: 24px; }
+.timeup.out { opacity: 0; transform: translateY(-100%); }
+@keyframes dropIn { from { transform: translateY(-100%); } to { transform: none; } }
+:root[data-present] .timeup { font-size: 30px; padding: 28px; }
+:root[data-present] .timeup b { font-size: 36px; }
+.pill-btn { cursor: pointer; font-family: inherit; }
+.pill-btn:hover { border-color: var(--primary); color: var(--primary); }
+
 /* ── 반응형 ─────────────────────────────────── */
 @media (max-width: 760px) {
   .hide-sm { display: none !important; }

@@ -11,6 +11,12 @@ let sizeCol = true; // live-2.sql 을 실행하기 전에는 size 칸이 없을 
 const AUTH_KEY = 'ptw2_auth';
 export const OPEN_RUN = 'open';
 
+// 저장소 주소 → {bucket, path} (이 프로젝트의 참여 저장소일 때만)
+export function storagePath(url) {
+  const m = String(url || '').match(/\/storage\/v1\/object\/public\/(live-uploads|live-files)\/([^?#]+)/);
+  return m ? { bucket: m[1], path: decodeURIComponent(m[2]) } : null;
+}
+
 function newRun() {
   const d = new Date(Date.now() + 9 * 3600e3); // KST
   return d.toISOString().slice(0, 16).replace(/[-:T]/g, '');
@@ -153,6 +159,42 @@ class SupabaseBackend {
   async deletePost(id) {
     await this.req(`live_posts?id=eq.${id}`, { method: 'DELETE', prefer: 'return=minimal', auth: true });
   }
+  // 서버 시각(ms). supabase/live-3.sql 의 ptw_now() 함수가 필요합니다.
+  async serverNow() {
+    const v = await this.req('rpc/ptw_now', { method: 'POST', body: {} });
+    return Number(v);
+  }
+  // ── 정리 도구(진행자 전용) ──
+  async findPosts(filter) {
+    return this.req(`live_posts?${filter}&select=id,lesson,run,img,link&limit=5000`);
+  }
+  async deletePosts(filter) {
+    return this.req(`live_posts?${filter}&select=id,img,link`, { method: 'DELETE', prefer: 'return=representation', auth: true });
+  }
+  async deleteStates(filter) {
+    await this.req(`live_state?${filter}`, { method: 'DELETE', prefer: 'return=minimal', auth: true });
+  }
+  async storageDelete(bucket, paths) {
+    if (!paths.length) return;
+    const t = await this.token();
+    for (let i = 0; i < paths.length; i += 100) {
+      await fetch(`${this.url}/storage/v1/object/${bucket}`, {
+        method: 'DELETE',
+        headers: { apikey: this.key, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prefixes: paths.slice(i, i + 100) }),
+      });
+    }
+  }
+  async storageList(bucket, prefix) {
+    const t = await this.token();
+    const res = await fetch(`${this.url}/storage/v1/object/list/${bucket}`, {
+      method: 'POST',
+      headers: { apikey: this.key, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prefix, limit: 1000, offset: 0 }),
+    });
+    if (!res.ok) return [];
+    return (await res.json()) || [];
+  }
   // 문서·HTML 파일: 원래 이름은 글(title)에 남기고, 저장 이름은 영문으로. HTML 은 열람 시 실행되지 않도록 text/plain 으로 저장
   async uploadFile(file) {
     const ext = (file.name.match(/\.([a-z0-9]+)$/i) || [, 'bin'])[1].toLowerCase();
@@ -237,6 +279,32 @@ class LocalBackend {
     d.posts = d.posts.filter((p) => p.id !== id);
     this.write(d);
   }
+  async serverNow() {
+    return Date.now() + (Number(sessionStorage.getItem('ptw2_skew')) || 0);
+  }
+  // 로컬 시험 모드는 이 수업 하나만 다룹니다(filter 의 run 조건만 해석).
+  matchRun(filter, p) {
+    const eq = filter.match(/run=eq\.([^&]+)/);
+    const neq = filter.match(/run=neq\.([^&]+)/);
+    if (eq) return p.run === decodeURIComponent(eq[1]);
+    if (neq) return p.run !== decodeURIComponent(neq[1]);
+    return !/lesson=like/.test(filter);
+  }
+  async findPosts(filter) {
+    return this.db().posts.filter((p) => this.matchRun(filter, p));
+  }
+  async deletePosts(filter) {
+    const d = this.db();
+    const gone = d.posts.filter((p) => this.matchRun(filter, p));
+    d.posts = d.posts.filter((p) => !this.matchRun(filter, p));
+    this.write(d);
+    return gone;
+  }
+  async deleteStates() {}
+  async storageDelete() {}
+  async storageList() {
+    return [];
+  }
   async uploadFile(file) {
     return this.upload(file);
   }
@@ -264,6 +332,7 @@ export class Live extends Emitter {
     this.wantPosts = () => false; // 컨트롤러가 덮어씀(보이는 참여 블록이 있을 때만 true)
     this.timers = [];
     this.pollCount = 0;
+    this.offset = 0; // 서버 시각 - 이 기기 시각(ms)
   }
   get isHost() {
     return this.be.isHost();
@@ -280,10 +349,76 @@ export class Live extends Emitter {
     this.emit('host', false);
   }
 
+  // 기기 시계 보정: 서버 시각을 한 번 받아 차이를 기억합니다(실패하면 0).
+  async syncClock() {
+    try {
+      const t0 = Date.now();
+      const srv = await this.be.serverNow();
+      const t1 = Date.now();
+      if (Number.isFinite(srv) && srv > 0) this.offset = Math.round(srv - (t0 + t1) / 2);
+    } catch {
+      this.offset = 0;
+    }
+    this.emit('clock', this.offset);
+  }
+  now() {
+    return Date.now() + this.offset;
+  }
+
+  // ── 정리 도구 ──
+  cleanupFilter(scope) {
+    const L = encodeURIComponent(this.lesson);
+    const R = encodeURIComponent(this.run);
+    if (scope === 'run') return `lesson=eq.${L}&run=eq.${R}`;
+    if (scope === 'old') return `lesson=eq.${L}&run=neq.${R}`;
+    if (scope === 'test') return 'lesson=like.zz-*';
+    throw new Error('알 수 없는 정리 범위');
+  }
+  async cleanupCount(scope) {
+    const rows = await this.be.findPosts(this.cleanupFilter(scope));
+    return { posts: rows.length, files: rows.filter((r) => storagePath(r.img) || storagePath(r.link)).length };
+  }
+  async cleanup(scope) {
+    const rows = (await this.be.deletePosts(this.cleanupFilter(scope))) || [];
+    const byBucket = {};
+    rows.forEach((r) =>
+      [r.img, r.link].forEach((u) => {
+        const sp = storagePath(u);
+        if (sp) (byBucket[sp.bucket] = byBucket[sp.bucket] || []).push(sp.path);
+      })
+    );
+    let files = 0;
+    for (const [bucket, paths] of Object.entries(byBucket)) {
+      await this.be.storageDelete(bucket, paths);
+      files += paths.length;
+    }
+    if (scope === 'test') {
+      // 시험용 수업(zz-로 시작)의 남은 파일과 진행 상태까지 지움
+      for (const bucket of [CONFIG.uploadBucket, CONFIG.fileBucket]) {
+        const folders = (await this.be.storageList(bucket, '')).filter((f) => /^zz-/.test(f.name));
+        for (const f of folders) {
+          const items = await this.be.storageList(bucket, f.name + '/');
+          const paths = items.filter((x) => x.name && x.id).map((x) => `${f.name}/${x.name}`);
+          await this.be.storageDelete(bucket, paths);
+          files += paths.length;
+        }
+      }
+      await this.be.deleteStates('lesson=like.zz-*');
+    }
+    this.posts.clear();
+    this.lastId = 0;
+    this.emit('posts', { reset: true });
+    await this.refreshPosts(true);
+    // 상태를 한 번 건드려 연수생 화면이 바로 새로 읽게 함
+    if (scope !== 'test') await this.setState({}).catch(() => {});
+    return { posts: rows.length, files };
+  }
+
   async refreshState() {
     try {
       const s = await this.be.getState();
       const prevRun = this.run;
+      const prevUpdated = this.state && this.state.updated_at;
       const changed = JSON.stringify(s) !== JSON.stringify(this.state);
       this.state = s;
       this.status = 'ok';
@@ -294,7 +429,11 @@ export class Live extends Emitter {
         this.emit('posts', { reset: true });
         if (this.wantPosts()) await this.refreshPosts(true);
       }
-      if (changed) this.emit('state', s);
+      if (changed) {
+        this.emit('state', s);
+        // 진행자가 무언가 바꿨으면(정리·삭제 포함) 글 목록도 바로 맞춰 봄
+        if (prevUpdated && s && s.updated_at !== prevUpdated && this.wantPosts()) this.refreshPosts(true);
+      }
     } catch (e) {
       const missing = e.status === 404 || e.code === 'PGRST205' || e.code === '42P01';
       const st = missing ? 'missing' : 'offline';
@@ -373,6 +512,7 @@ export class Live extends Emitter {
   }
 
   start() {
+    this.syncClock();
     const stateLoop = async () => {
       if (!document.hidden) await this.refreshState();
       const fast = this.isHost || (this.state && this.state.follow);

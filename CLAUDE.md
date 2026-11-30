@@ -19,7 +19,9 @@ lessons/<slug>/lesson.md   수업 파일 (형식: docs/lesson-format.md)
 lessons/_shared/      여러 수업이 함께 쓰는 그림
 lessons/index.json    tools/check.py 가 만드는 목록 (손으로 고치지 않음)
 supabase/live.sql     참여 기능 테이블·권한(대시보드 SQL Editor 에서 1회 실행)
-supabase/live-2.sql   업그레이드: 문서·HTML 파일 올리기, 활동 타이머(live.sql 을 이미 실행했다면 이것만 1회)
+supabase/live-2.sql   업그레이드 2: 문서·HTML 파일 올리기, 활동 타이머
+supabase/live-3.sql   업그레이드 3: 타이머 서버 시계(ptw_now), 정리 도구용 진행자 파일 목록 권한
+                      (live.sql 은 1~3을 모두 포함. 이미 live.sql 을 실행했다면 2·3만 차례로 1회씩)
 tools/check.py        수업 파일 점검 + index.json 생성
 tools/migrate.py      예전 Supabase 강의 → 파일 변환(이미 실행함)
 legacy/index.html     예전 Vue 앱(보관용, 고치지 않음)
@@ -50,7 +52,8 @@ sw.js                 오프라인 캐시
 - `live_state` 한 줄(강의별): 회차(run), 현재 단계, 열린 단계, 따라가기, 공지, 스포트라이트, 종료(복습 모드).
 - `live_posts`: 참여 글. 회차별로 나뉨. 연수생은 읽기·올리기, 진행자만 삭제.
 - 폴링: 상태 5초(따라가기 켜면 2.5초), 글 6초(보이는 참여 블록이 있을 때만, 증분 조회). 무료 플랜 안에서 운영하는 것이 목표이므로 간격을 줄이거나 전체 조회로 바꾸지 않습니다.
-- 활동 타이머는 `live_state.timer`({end, total, label})에 저장되고, 각 화면이 자기 시계로 셉니다.
+- 활동 타이머는 `live_state.timer`({end, total, label, paused?})에 저장됩니다. end 는 서버 시각(ms)이고, 각 화면은 처음에 `rpc/ptw_now` 로 서버 시계와의 차이를 재서 보정한 시각(`live.now()`)으로 셉니다. 기기 시계(`Date.now()`)로 직접 계산하지 않습니다.
+- 정리 도구(진행 도구 → 정리): 처음 상태로, 이번/지난 회차 기록 지우기, 시험 기록(`zz-` 로 시작하는 수업) 지우기. 글을 지울 때 연결된 그림·파일도 저장소에서 지웁니다. 시험용 수업 이름은 `zz-` 로 시작하게 만듭니다.
 - 실시간 따라가기(Supabase Realtime): 무료 플랜 한도는 **초당 100건**이고 보낸 1건 + 받은 사람 수만큼 셉니다. 그래서
   - 움직이는 커서는 보내지 않습니다. 클릭한 자리만 잠깐 표시합니다.
   - 스크롤 위치는 스크롤이 멈췄을 때 보내고, 신호 사이 간격을 `(접속 인원+1) × 1000 / 80` ms 이상으로 늘립니다(50명이면 약 0.64초). 10초마다 한 번 다시 보내 늦게 들어온 사람도 맞춥니다.

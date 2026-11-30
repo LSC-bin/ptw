@@ -95,8 +95,9 @@ function restBroadcast(topic, event, payload, keepalive) {
 }
 
 export class Follow {
-  constructor({ slug, onStep, onPause, onCount }) {
+  constructor({ slug, onStep, onPause, onCount, onKick }) {
     this.slug = slug;
+    this.onKick = onKick;
     this.onStep = onStep;
     this.onPause = onPause;
     this.onCount = onCount;
@@ -229,6 +230,10 @@ export class Follow {
   countChanged() {
     this.onCount && this.onCount(this.viewers(), this.people());
   }
+  // 진행자가 상태(타이머·공지 등)를 바꿨을 때, 연결된 연수생이 바로 새로 읽도록 알림
+  kick() {
+    if (this.role === 'host' && this.enabled && this.ch && this.ch.joined) this.send('kick', {});
+  }
   hostStep(stepId) {
     this.step = stepId;
     if (this.role === 'host' && this.enabled) setTimeout(() => this.sendView(true), 150);
@@ -262,6 +267,7 @@ export class Follow {
       if (d.step && this.onStep) this.onStep(d.step, true);
       requestAnimationFrame(() => this.scrollToAnchor(d));
     });
+    this.ch.on('kick', () => this.onKick && this.onKick());
     this.ch.on('clk', (d) => {
       if (!this.enabled || !this.following) return;
       this.showClick(d);
