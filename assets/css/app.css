@@ -197,7 +197,7 @@ label.field { display: grid; gap: 4px; font-size: 13px; color: var(--ink-muted);
 .progress-bar { position: absolute; left: 0; bottom: -1px; height: 2px; background: var(--primary); width: 0; transition: width 0.3s; }
 
 /* ── 공지 띠 ─────────────────────────────────── */
-.notice { background: var(--secondary); color: #fff; }
+.notice { position: sticky; top: var(--top-h); z-index: 39; background: var(--secondary); color: #fff; box-shadow: var(--shadow-1); }
 .notice .wrap { display: flex; gap: 10px; align-items: flex-start; padding-top: 10px; padding-bottom: 10px; font-size: 15px; }
 .notice b { white-space: nowrap; }
 
@@ -536,6 +536,50 @@ body.has-host .fab { bottom: 84px; }
 .footer a { color: var(--ink-2); text-decoration: underline; }
 .loading { padding: 80px 16px; text-align: center; color: var(--ink-muted); }
 .err-box { margin: 40px auto; max-width: 560px; }
+
+
+/* ── 실시간 따라가기: 진행자 커서·클릭 ─────────────── */
+.host-cursor { position: fixed; left: 0; top: 0; z-index: 68; pointer-events: none; transition: transform 0.11s linear; will-change: transform; display: flex; align-items: flex-start; }
+.host-cursor svg { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.25)); margin: -2px 0 0 -3px; }
+.host-cursor span { margin: 16px 0 0 -2px; background: var(--primary); color: #fff; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: var(--r-full); white-space: nowrap; box-shadow: var(--shadow-1); }
+.host-ripple { position: fixed; z-index: 67; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; border: 3px solid var(--primary); pointer-events: none; animation: ripple 0.65s ease-out forwards; }
+@keyframes ripple { from { transform: scale(0.3); opacity: 0.9; } to { transform: scale(1.6); opacity: 0; } }
+
+/* ── 드롭다운 ───────────────────────────────── */
+select {
+  appearance: none; -webkit-appearance: none; cursor: pointer; padding-right: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%23615d59' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center; background-size: 12px;
+}
+select:hover { border-color: var(--ink-faint); }
+.hostbar select { border-radius: var(--r-md); padding: 4px 32px 4px 12px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%23cccccc' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.hostbar select:focus { border-color: #888; box-shadow: none; }
+
+/* ── 파일 고르기 상자 ─────────────────────────── */
+.picker { position: relative; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 14px; border: 1.5px dashed var(--input-line); border-radius: var(--r-md); background: var(--surface); cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+.picker:hover, .picker.drag { border-color: var(--primary); background: var(--tint-blue); }
+.picker input[type='file'] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.picker .pk-ic { flex: none; width: 40px; height: 40px; border-radius: var(--r-md); display: grid; place-items: center; background: var(--canvas-soft); font-size: 20px; overflow: hidden; }
+.picker .pk-ic img { width: 100%; height: 100%; object-fit: cover; }
+.picker .pk-txt { flex: 1; min-width: 0; font-size: 14px; line-height: 1.4; }
+.picker .pk-txt b { display: block; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.picker .pk-txt span { color: var(--ink-muted); font-size: 13px; }
+.picker .pk-btn { flex: none; pointer-events: none; }
+.picker.has { border-style: solid; border-color: color-mix(in srgb, var(--primary) 35%, var(--input-line)); }
+.picker .pk-clear { position: relative; z-index: 2; flex: none; }
+
+/* ── 파일 목록(제출·내려받기) ─────────────────── */
+.files { display: grid; gap: 8px; }
+.file-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--hairline); animation: rise 0.3s ease both; position: relative; }
+.live-list .file-row { background: var(--canvas-soft); border-color: transparent; }
+.file-row .fi { flex: none; width: 40px; height: 46px; border-radius: 6px; display: grid; place-items: center; color: #fff; font-size: 11px; font-weight: 700; letter-spacing: 0.3px; text-transform: uppercase; }
+.file-row .fm { flex: 1; min-width: 0; }
+.file-row .fm b { display: block; font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.file-row .fm span { font-size: 13px; color: var(--ink-muted); }
+.file-row .fa { display: flex; gap: 6px; flex: none; flex-wrap: wrap; justify-content: flex-end; }
+.file-row .del, .file-row .spot { position: static; }
+.preview-frame { width: 100%; height: min(70vh, 640px); border: 1px solid var(--hairline); border-radius: var(--r-md); background: #fff; display: block; }
+.modal.wide { width: min(980px, 100%); }
 
 /* ── 반응형 ─────────────────────────────────── */
 @media (max-width: 760px) {

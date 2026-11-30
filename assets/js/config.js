@@ -6,6 +6,7 @@ export const CONFIG = {
   supabaseKey: 'sb_publishable__OQrWszOKnEt6ibnsWoHrA_GuMAQRlL',
   adminEmail: 'admin@ptw.local',
   uploadBucket: 'live-uploads',
+  fileBucket: 'live-files',
   // 폴링 간격(ms). 진행자가 따라가기를 켜면 stateFastMs 로 빨라집니다.
   stateMs: 5000,
   stateFastMs: 2500,

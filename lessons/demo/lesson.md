@@ -196,6 +196,11 @@ AI로 만든 작은 프로그램(HTML 한 파일)을 그대로 카드 안에서 
 <script>const u=()=>{const[r,g,b]=['r','g','b'].map(k=>{const v=document.getElementById(k).value;document.getElementById(k+'v').textContent=v;return v});document.getElementById('c').style.background=`rgb(${r},${g},${b})`};document.querySelectorAll('input').forEach(i=>i.oninput=u);u()</script>
 :::
 
+::: download 내려받기 상자
+files/prompt-template.md | 수업 자료 요청 프롬프트 틀 | 빈칸만 채워 쓰는 마크다운 파일
+exp/seat-picker.html | 자리 뽑기 HTML | 위 체험을 내 컴퓨터에서 열어 보기
+:::
+
 ::: image 그림 블록 예시 {src=../_shared/img/flow.png}
 그림을 누르면 크게 볼 수 있습니다.
 :::
@@ -213,6 +218,10 @@ AI로 그림을 만들고, 그림과 그 그림을 만든 프롬프트를 함께
 
 ::: board 오늘 만든 결과물 링크 공유 {id=share}
 AI로 만든 페이지의 공개 주소를 올려 주세요.
+:::
+
+::: file 만든 파일 제출하기 {id=files-1}
+AI로 만든 활동지(PDF·한글·워드)나 HTML 파일을 올려 주세요. HTML 파일은 [열어 보기]로 바로 체험할 수 있습니다.
 :::
 
 ::: check 여기까지 따라오셨나요? {id=done-1 label="다 했어요 ✋"}

@@ -4,6 +4,7 @@ import { el, toast, mdInto, copyText } from './md.js';
 import { renderBlock, renderCard, STICKERS, STEP_COLORS, LIVE_TYPES, showPost, qrSvg, stickers } from './blocks.js';
 import { prefs, applyPrefs } from './prefs.js';
 import { Live } from './live.js';
+import { Follow } from './follow.js';
 import { CONFIG } from './config.js';
 
 applyPrefs();
@@ -54,6 +55,25 @@ async function boot() {
   const hasLive = S.lesson.steps.some((s) => s.lock || s.blocks.some((b) => LIVE_TYPES.has(b.type))) || S.lesson.meta.live === 'true' || params.has('host');
   S.live = new Live(slug, { local: params.has('local') });
   S.live.wantPosts = () => S.visibleLive.size > 0;
+  S.follow = new Follow({
+    slug,
+    onStep: (stepId, fromView) => {
+      const i = S.lesson.steps.findIndex((s) => s.id === stepId);
+      if (i < 0 || i === S.cur) return;
+      if (root.dataset.mode === 'slide') go(i, { noPush: true });
+      else if (!fromView) go(i, { scroll: true, noPush: true });
+    },
+    onPause: () => {
+      S.followOn = false;
+      renderTop();
+      toast('직접 움직여서 따라가기를 잠시 껐습니다. 위쪽 [따라가기] 단추로 다시 켤 수 있어요.');
+    },
+    onCount: (n) => {
+      S.viewers = n;
+      const v = document.querySelector('.hostbar .viewers');
+      if (v) v.textContent = `${n}명`;
+    },
+  });
 
   root.dataset.mode = params.has('present') ? 'slide' : prefs.get('mode', 'scroll');
   if (params.has('present')) root.dataset.present = '';
@@ -77,6 +97,7 @@ async function boot() {
     });
     S.live.on('host', () => {
       renderAll();
+      syncFollow();
     });
     S.live.start();
   } else {
@@ -294,6 +315,7 @@ function renderTop() {
     chip.addEventListener('click', () => {
       S.followOn = !S.followOn;
       prefs.set('follow', S.followOn);
+      S.follow.setFollowing(S.followOn);
       if (S.followOn) followTo(st.step, true);
       renderTop();
     });
@@ -525,6 +547,7 @@ function go(i, { scroll, noPush } = {}) {
     if (scroll) S.stepEls[i].scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
   if (isHost() && !noPush && state() && state().follow && state().step !== step.id) pushStep(step.id);
+  if (isHost() && S.follow && S.follow.role === 'host') S.follow.hostStep(step.id);
 }
 
 function markSeen(i) {
@@ -605,7 +628,18 @@ function onState(st) {
   renderSpot(st && st.spotlight);
   renderHostBar();
   if (st && st.follow && S.followOn && !isHost()) followTo(st.step);
+  syncFollow();
   S.liveRegs.forEach((r) => r.render());
+}
+
+// 진행자가 따라가기를 켜면 실시간 채널(웹소켓)에 연결하고, 끄면 끊습니다.
+function syncFollow() {
+  const st = state();
+  const want = !!(st && st.follow && !st.ended && S.live.status === 'ok');
+  if (!want) return S.follow.stop();
+  S.follow.start(isHost() ? 'host' : 'part');
+  if (isHost()) S.follow.step = st.step;
+  else S.follow.setFollowing(S.followOn);
 }
 
 function followTo(stepId, force) {
@@ -620,6 +654,11 @@ function renderNotice() {
   const msg = st && !st.ended && st.notice;
   S.noticeEl.hidden = !msg;
   if (msg) S.noticeEl.replaceChildren(el('div', { class: 'wrap' }, el('b', { text: '📢 공지' }), el('span', { text: msg })));
+  // 공지가 위에 붙어 있으면 이동할 때 그 높이만큼 더 띄워서 내용이 가려지지 않게
+  requestAnimationFrame(() => {
+    const h = msg ? S.noticeEl.offsetHeight : 0;
+    root.style.scrollPaddingTop = `calc(var(--top-h) + ${h + 16}px)`;
+  });
 }
 
 function renderSpot(sp) {
@@ -712,6 +751,7 @@ function renderHostBar() {
       el('div', { class: 'grp' }, el('div', {}, el('span', { class: 'lbl', text: '진행자' }), el('b', { text: status }))),
       el('div', { class: 'grp' }, el('div', {}, el('span', { class: 'lbl', text: '지금 단계 시간' }), timer)),
       el('div', { class: 'grp' }, sel, follow),
+      st.follow ? el('div', { class: 'grp' }, el('div', {}, el('span', { class: 'lbl', text: '실시간으로 보는 사람' }), el('b', { class: 'viewers', text: `${S.viewers || 0}명` }))) : null,
       el('div', { class: 'grp' }, tools)
     )
   );
@@ -729,6 +769,7 @@ async function hostSet(patch) {
 }
 function pushStep(id) {
   S.hostStepAt = Date.now();
+  S.follow?.hostStep(id);
   hostSet({ step: id });
 }
 

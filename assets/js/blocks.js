@@ -34,7 +34,7 @@ function wrap(b, ...kids) {
 
 // ── 기본 ────────────────────────────────────────────
 function mdBlock(b) {
-  return el('div', { class: 'blk' }, md(b.body));
+  return el('div', { class: 'blk', 'data-block': b.id }, md(b.body));
 }
 
 export function renderCard(b, ctx) {
@@ -514,7 +514,83 @@ function note(b, ctx) {
 }
 
 // ── 참여 블록 ───────────────────────────────────────
-const KIND = { answer: 'answer', board: 'board', upload: 'upload', check: 'check' };
+const KIND = { answer: 'answer', board: 'board', upload: 'upload', check: 'check', file: 'file' };
+
+// ── 파일 공용 ──────────────────────────────────────
+export const DOC_EXT = ['pdf', 'hwp', 'hwpx', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'csv', 'txt', 'md', 'html', 'htm', 'zip'];
+const EXT_COLOR = { pdf: '#dd5b00', hwp: '#0075de', hwpx: '#0075de', doc: '#0075de', docx: '#0075de', ppt: '#ff64c8', pptx: '#ff64c8', xls: '#1aae39', xlsx: '#1aae39', csv: '#1aae39', html: '#391c57', htm: '#391c57', md: '#523410', txt: '#615d59', zip: '#2a9d99' };
+export const extOf = (name) => (String(name).match(/\.([a-z0-9]+)$/i) || [, ''])[1].toLowerCase();
+export function fmtSize(n) {
+  if (!n) return '';
+  return n < 1024 ? `${n}B` : n < 1048576 ? `${Math.round(n / 1024)}KB` : `${(n / 1048576).toFixed(1)}MB`;
+}
+function fileIcon(name) {
+  const ext = extOf(name);
+  return el('div', { class: 'fi', style: `background:${EXT_COLOR[ext] || '#615d59'}`, text: ext || 'file' });
+}
+// 파일 미리 보기: HTML 은 격리된 칸에서 실행, 글 파일은 그대로 보여 줌
+export async function previewFile(url, name) {
+  const ext = extOf(name);
+  let body;
+  try {
+    const text = await (await fetch(url)).text();
+    if (ext === 'html' || ext === 'htm') body = el('iframe', { class: 'preview-frame', sandbox: 'allow-scripts allow-forms allow-modals', srcdoc: text, title: name });
+    else if (ext === 'md') body = el('div', { class: 'md', style: 'max-height:70vh;overflow:auto' }, md(text));
+    else body = el('pre', { style: 'max-height:70vh' }, el('code', { text }));
+  } catch {
+    return toast('파일을 열지 못했습니다', true);
+  }
+  const back = el('div', { class: 'modal-back' });
+  const close = el('button', { class: 'btn', type: 'button', text: '닫기' });
+  const dl = el('a', { class: 'btn primary', href: dlHref(url, name), download: name, text: '내려받기' });
+  back.appendChild(el('div', { class: 'modal wide', role: 'dialog', 'aria-label': name }, el('h3', { text: name }), body, el('div', { class: 'acts' }, dl, close)));
+  close.addEventListener('click', () => back.remove());
+  back.addEventListener('click', (e) => e.target === back && back.remove());
+  document.body.appendChild(back);
+}
+const canPreview = (name) => ['html', 'htm', 'md', 'txt', 'csv'].includes(extOf(name));
+const dlHref = (url, name) => (/supabase\.co\/storage\//.test(url) ? `${url}${url.includes('?') ? '&' : '?'}download=${encodeURIComponent(name)}` : url);
+
+// 꾸민 파일 고르기 상자(끌어다 놓기·미리 보기)
+function picker({ accept, label, hint, image }) {
+  const input = el('input', { type: 'file', accept, 'aria-label': label });
+  const ic = el('div', { class: 'pk-ic', text: image ? '🖼️' : '📎' });
+  const title = el('b', { text: label });
+  const sub = el('span', { text: hint });
+  const btn = el('span', { class: 'btn util sm pk-btn', text: '파일 고르기' });
+  const box = el('label', { class: 'picker' }, input, ic, el('div', { class: 'pk-txt' }, title, sub), btn);
+  let file = null;
+  let url = null;
+  const show = (f) => {
+    file = f || null;
+    if (url) URL.revokeObjectURL(url);
+    url = null;
+    box.classList.toggle('has', !!file);
+    if (!file) {
+      ic.replaceChildren(image ? '🖼️' : '📎');
+      title.textContent = label;
+      sub.textContent = hint;
+      btn.textContent = '파일 고르기';
+      return;
+    }
+    if (image && file.type.startsWith('image/')) {
+      url = URL.createObjectURL(file);
+      ic.replaceChildren(el('img', { src: url, alt: '' }));
+    } else ic.replaceChildren(fileIcon(file.name));
+    title.textContent = file.name;
+    sub.textContent = fmtSize(file.size);
+    btn.textContent = '바꾸기';
+  };
+  input.addEventListener('change', () => show(input.files[0]));
+  ['dragenter', 'dragover'].forEach((ev) => box.addEventListener(ev, (e) => (e.preventDefault(), box.classList.add('drag'))));
+  ['dragleave', 'drop'].forEach((ev) => box.addEventListener(ev, () => box.classList.remove('drag')));
+  box.addEventListener('drop', (e) => {
+    e.preventDefault();
+    const f = e.dataTransfer.files[0];
+    if (f) show(f);
+  });
+  return { el: box, get file() { return file; }, reset: () => ((input.value = ''), show(null)) };
+}
 
 function liveBlock(b, ctx) {
   const kind = KIND[b.type];
@@ -527,7 +603,7 @@ function liveBlock(b, ctx) {
   box.appendChild(notice);
   const form = kind === 'check' ? null : buildForm(kind, b, ctx);
   if (form) box.appendChild(form.el);
-  const list = el('div', { class: 'live-list' + (kind === 'upload' ? ' grid' : '') });
+  const list = el('div', { class: 'live-list' + (kind === 'upload' ? ' grid' : '') + (kind === 'file' ? ' files' : '') });
   const checkBox = kind === 'check' ? buildCheck(b, ctx) : null;
   if (checkBox) box.appendChild(checkBox.el);
   else box.appendChild(list);
@@ -558,7 +634,7 @@ function liveBlock(b, ctx) {
   return node;
 }
 function defaultTitle(kind) {
-  return { answer: '한 줄 답변', board: '링크 공유', upload: '그림과 프롬프트 올리기', check: '다 했으면 눌러 주세요' }[kind];
+  return { answer: '한 줄 답변', board: '링크 공유', upload: '그림과 프롬프트 올리기', check: '다 했으면 눌러 주세요', file: '파일 올리기' }[kind];
 }
 
 function nameInput() {
@@ -580,12 +656,19 @@ function buildForm(kind, b, ctx) {
     fields.body = el('input', { type: 'text', maxlength: 500, placeholder: '한 줄 설명(선택)', 'aria-label': '설명' });
     f.append(el('div', { class: 'row' }, name, fields.title), fields.link, fields.body);
   } else if (kind === 'upload') {
-    fields.file = el('input', { type: 'file', accept: 'image/*', 'aria-label': '그림 파일' });
+    fields.pick = picker({ accept: 'image/*', label: '그림을 고르거나 여기로 끌어다 놓으세요', hint: 'JPG · PNG · WEBP', image: true });
     fields.body = el('textarea', { maxlength: 2000, placeholder: '그림을 만든 프롬프트', 'aria-label': '프롬프트' });
-    f.append(el('div', { class: 'row' }, name, fields.file), fields.body);
+    f.append(name, fields.pick.el, fields.body);
+  } else if (kind === 'file') {
+    const exts = String(b.attrs.accept || DOC_EXT.join(',')).split(/\s*,\s*/).map((x) => x.replace(/^\./, '').toLowerCase()).filter((x) => DOC_EXT.includes(x));
+    fields.exts = exts;
+    fields.pick = picker({ accept: exts.map((x) => '.' + x).join(','), label: '파일을 고르거나 여기로 끌어다 놓으세요', hint: (b.attrs.accept ? exts.map((x) => x.toUpperCase()).join(' · ') : 'PDF · 한글 · 워드 · 파워포인트 · 엑셀 · HTML · ZIP 등') + ' · 10MB 이하' });
+    fields.body = el('input', { type: 'text', maxlength: 500, placeholder: '한 줄 설명(선택)', 'aria-label': '설명' });
+    f.append(name, fields.pick.el, fields.body);
   }
   const submit = el('button', { class: 'btn primary', type: 'submit', text: '올리기' });
-  f.appendChild(el('div', { class: 'acts' }, el('span', { class: 'note', text: kind === 'upload' ? '그림은 올리기 전에 작게 줄여서 보냅니다.' : '연락처 같은 개인정보는 적지 말아 주세요.' }), submit));
+  const note = kind === 'upload' ? '그림은 올리기 전에 작게 줄여서 보냅니다.' : kind === 'file' ? '올린 파일은 이 수업을 보는 누구나 내려받을 수 있습니다. 개인정보가 든 파일은 올리지 마세요.' : '연락처 같은 개인정보는 적지 말아 주세요.';
+  f.appendChild(el('div', { class: 'acts' }, el('span', { class: 'note', text: note }), submit));
   let last = 0;
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -603,8 +686,19 @@ function buildForm(kind, b, ctx) {
         p.body = fields.body.value.trim();
         if (!p.title) return toast('제목을 적어 주세요', true);
         if (p.link && !/^https?:\/\//i.test(p.link)) return toast('링크는 http(s):// 로 시작해야 합니다', true);
+      } else if (kind === 'file') {
+        const file = fields.pick.file;
+        if (!file) return toast('파일을 골라 주세요', true);
+        if (!fields.exts.includes(extOf(file.name))) return toast(`올릴 수 있는 파일: ${fields.exts.join(', ')}`, true);
+        if (file.size > 10 * 1048576) return toast('10MB 이하 파일만 올릴 수 있습니다', true);
+        p.title = file.name.slice(0, 120);
+        p.body = fields.body.value.trim();
+        submit.disabled = true;
+        submit.textContent = '올리는 중…';
+        p.link = await ctx.live.uploadFile(file);
+        p.size = file.size;
       } else if (kind === 'upload') {
-        const file = fields.file.files[0];
+        const file = fields.pick.file;
         if (!file) return toast('그림 파일을 골라 주세요', true);
         p.body = fields.body.value.trim();
         submit.disabled = true;
@@ -618,6 +712,7 @@ function buildForm(kind, b, ctx) {
       await ctx.live.addPost(p);
       last = Date.now();
       f.reset();
+      fields.pick && fields.pick.reset();
       name.value = nm;
       toast('올렸습니다');
     } catch (err) {
@@ -664,7 +759,37 @@ function buildCheck(b, ctx) {
   };
 }
 
+function fileRow({ name, url, size, by, note }, extra = []) {
+  const acts = el('div', { class: 'fa' });
+  if (canPreview(name)) {
+    const pv = el('button', { class: 'btn util sm', type: 'button', text: extOf(name).startsWith('htm') ? '열어 보기' : '미리 보기' });
+    pv.addEventListener('click', () => previewFile(url, name));
+    acts.appendChild(pv);
+  }
+  acts.appendChild(el('a', { class: 'btn util sm', href: dlHref(url, name), download: name, rel: 'noopener', text: '내려받기' }));
+  extra.forEach((x) => acts.appendChild(x));
+  const meta = [by, size ? fmtSize(size) : '', note].filter(Boolean).join(' · ');
+  return el('div', { class: 'file-row' }, fileIcon(name), el('div', { class: 'fm' }, el('b', { text: name }), meta ? el('span', { text: meta }) : null), acts);
+}
+
 function postEl(p, kind, ctx) {
+  if (kind === 'file') {
+    const extra = [];
+    if (ctx.isHost()) {
+      const del = el('button', { class: 'btn ghost sm', type: 'button', text: '삭제' });
+      del.addEventListener('click', async () => {
+        if (!confirm('이 파일을 목록에서 삭제할까요?')) return;
+        try {
+          await ctx.live.deletePost(p.id);
+          toast('삭제했습니다');
+        } catch (e) {
+          toast(e.message, true);
+        }
+      });
+      extra.push(del);
+    }
+    return fileRow({ name: p.title || '파일', url: p.link, size: p.size, by: p.name, note: p.body }, extra);
+  }
   const n = el('div', { class: 'post' + (kind === 'upload' ? ' img' : '') });
   if (kind === 'upload') {
     const img = el('img', { src: p.img, alt: `${p.name}의 그림`, loading: 'lazy' });
@@ -719,8 +844,35 @@ export function showPost(p, { onClose, hostClose } = {}) {
   return { close: () => back.remove(), el: back };
 }
 
-const RENDERERS = { md: mdBlock, card: renderCard, prompt, callout, steps: stepsBlock, compare, tabs, toggle: tabs, reveal, quiz, flip, slider, builder, embed, html: embed, image, video, qr, note, answer: liveBlock, board: liveBlock, upload: liveBlock, check: liveBlock };
-export const LIVE_TYPES = new Set(['answer', 'board', 'upload', 'check']);
+// 내려받기 상자: 수업 폴더 안 파일(또는 주소)을 목록으로
+//   files/interview-me.md | interview-me 스킬 | 원본 그대로
+function download(b, ctx) {
+  const list = el('div', { class: 'files' });
+  b.body.split('\n').forEach((raw) => {
+    const line = raw.replace(/^\s*[-*]\s*/, '').trim();
+    if (!line) return;
+    const [path, label, note] = line.split('|').map((x) => x.trim());
+    const url = resolve(path, ctx);
+    const name = label || path.split('/').pop();
+    const row = fileRow({ name: /\.[a-z0-9]+$/i.test(name) ? name : `${name}.${extOf(path)}`, url, note });
+    row.querySelector('.fm b').textContent = label || name;
+    list.appendChild(row);
+    if (!/^https?:/.test(path)) {
+      fetch(url, { method: 'HEAD' })
+        .then((r) => {
+          const n = +r.headers.get('content-length');
+          const span = row.querySelector('.fm span') || row.querySelector('.fm').appendChild(el('span'));
+          if (!r.ok) span.textContent = '파일을 찾지 못했습니다';
+          else if (n) span.textContent = [fmtSize(n), note].filter(Boolean).join(' · ');
+        })
+        .catch(() => {});
+    }
+  });
+  return wrap(b, titleEl(b), list);
+}
+
+const RENDERERS = { md: mdBlock, card: renderCard, prompt, callout, steps: stepsBlock, compare, tabs, toggle: tabs, reveal, quiz, flip, slider, builder, embed, html: embed, image, video, qr, note, answer: liveBlock, board: liveBlock, upload: liveBlock, check: liveBlock, file: liveBlock, download };
+export const LIVE_TYPES = new Set(['answer', 'board', 'upload', 'check', 'file']);
 export const BLOCK_TYPES = Object.keys(RENDERERS);
 
 export function renderBlock(b, ctx) {

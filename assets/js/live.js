@@ -7,6 +7,7 @@
 import { CONFIG } from './config.js';
 
 const POST_COLS = 'id,block,kind,name,title,body,link,img,created_at';
+let sizeCol = true; // live-2.sql 을 실행하기 전에는 size 칸이 없을 수 있음
 const AUTH_KEY = 'ptw2_auth';
 export const OPEN_RUN = 'open';
 
@@ -121,19 +122,53 @@ class SupabaseBackend {
     return rows && rows[0];
   }
   async posts(run, sinceId = 0) {
-    return this.req(
-      `live_posts?lesson=eq.${encodeURIComponent(this.lesson)}&run=eq.${encodeURIComponent(run)}&id=gt.${sinceId}&select=${POST_COLS}&order=id.asc&limit=1000`
-    );
+    const q = (cols) => this.req(`live_posts?lesson=eq.${encodeURIComponent(this.lesson)}&run=eq.${encodeURIComponent(run)}&id=gt.${sinceId}&select=${cols}&order=id.asc&limit=1000`);
+    if (!sizeCol) return q(POST_COLS);
+    try {
+      return await q(POST_COLS + ',size');
+    } catch (e) {
+      if (e.code === '42703' || /size/.test(e.message)) {
+        sizeCol = false;
+        return q(POST_COLS);
+      }
+      throw e;
+    }
   }
   async postIds(run) {
     const rows = await this.req(`live_posts?lesson=eq.${encodeURIComponent(this.lesson)}&run=eq.${encodeURIComponent(run)}&select=id&limit=5000`);
     return new Set(rows.map((r) => r.id));
   }
   async addPost(run, p) {
-    await this.req('live_posts', { method: 'POST', prefer: 'return=minimal', body: { lesson: this.lesson, run, ...p } });
+    try {
+      await this.req('live_posts', { method: 'POST', prefer: 'return=minimal', body: { lesson: this.lesson, run, ...p } });
+    } catch (e) {
+      if (e.code === '23514' && p.kind === 'file') throw new Error('파일 올리기가 아직 켜지지 않았습니다 (진행자: supabase/live-2.sql 실행 필요)');
+      if (e.code === 'PGRST204' && 'size' in p) {
+        const { size, ...rest } = p;
+        return this.addPost(run, rest);
+      }
+      throw e;
+    }
   }
   async deletePost(id) {
     await this.req(`live_posts?id=eq.${id}`, { method: 'DELETE', prefer: 'return=minimal', auth: true });
+  }
+  // 문서·HTML 파일: 원래 이름은 글(title)에 남기고, 저장 이름은 영문으로. HTML 은 열람 시 실행되지 않도록 text/plain 으로 저장
+  async uploadFile(file) {
+    const ext = (file.name.match(/\.([a-z0-9]+)$/i) || [, 'bin'])[1].toLowerCase();
+    const name = `${this.lesson}/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const type = ['html', 'htm', 'md', 'txt', 'csv'].includes(ext) ? 'text/plain;charset=utf-8' : file.type || 'application/octet-stream';
+    const res = await fetch(`${this.url}/storage/v1/object/${CONFIG.fileBucket}/${name}`, {
+      method: 'POST',
+      headers: { apikey: this.key, Authorization: 'Bearer ' + this.key, 'Content-Type': type, 'x-upsert': 'false' },
+      body: file,
+    });
+    if (!res.ok) {
+      const j = await res.json().catch(() => ({}));
+      if (res.status === 404 || /bucket/i.test(j.message || '')) throw new Error('파일 올리기가 아직 켜지지 않았습니다 (진행자: supabase/live-2.sql 실행 필요)');
+      throw new Error(j.message || j.error || '파일 올리기 실패');
+    }
+    return `${this.url}/storage/v1/object/public/${CONFIG.fileBucket}/${name}`;
   }
   async upload(blob) {
     const name = `${this.lesson}/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}.jpg`;
@@ -201,6 +236,9 @@ class LocalBackend {
     const d = this.db();
     d.posts = d.posts.filter((p) => p.id !== id);
     this.write(d);
+  }
+  async uploadFile(file) {
+    return this.upload(file);
   }
   async upload(blob) {
     return new Promise((res) => {
@@ -326,6 +364,9 @@ export class Live extends Emitter {
   }
   upload(blob) {
     return this.be.upload(blob);
+  }
+  uploadFile(file) {
+    return this.be.uploadFile(file);
   }
   async allPosts() {
     return this.be.posts(this.run, 0);
