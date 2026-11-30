@@ -15,8 +15,8 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LESSONS = os.path.join(ROOT, 'lessons')
-BLOCKS = {'md', 'card', 'prompt', 'callout', 'steps', 'compare', 'tabs', 'toggle', 'reveal', 'quiz', 'flip', 'slider', 'builder', 'embed', 'html', 'image', 'video', 'qr', 'note', 'answer', 'board', 'upload', 'check'}
-LIVE = {'answer', 'board', 'upload', 'check'}
+BLOCKS = {'md', 'card', 'prompt', 'callout', 'steps', 'compare', 'tabs', 'toggle', 'reveal', 'quiz', 'flip', 'slider', 'builder', 'embed', 'html', 'image', 'video', 'qr', 'note', 'answer', 'board', 'upload', 'check', 'file', 'download'}
+LIVE = {'answer', 'board', 'upload', 'check', 'file'}
 FENCE = re.compile(r'^\s*(`{3,}|~{3,})')
 ATTR = re.compile(r'([\w-]+)(?:=(?:"([^"]*)"|\'([^\']*)\'|(\S+)))?')
 
@@ -144,6 +144,16 @@ def check(slug):
             if isinstance(v, str) and v and not re.match(r'^(https?:|data:|/)', v):
                 if not os.path.exists(os.path.normpath(os.path.join(d, v))):
                     errs.append(f'{ln}행: 파일이 없습니다 → {v}')
+        if t == 'download':
+            for l in body.split('\n'):
+                path = re.sub(r'^\s*[-*]\s*', '', l).split('|')[0].strip()
+                if path and not re.match(r'^(https?:|/)', path) and not os.path.exists(os.path.normpath(os.path.join(d, path))):
+                    errs.append(f'{ln}행: 내려받을 파일이 없습니다 → {path}')
+        if t == 'file' and b['attrs'].get('accept'):
+            ok = {'pdf','hwp','hwpx','doc','docx','ppt','pptx','xls','xlsx','csv','txt','md','html','htm','zip'}
+            bad = [x for x in re.split(r'\s*,\s*', str(b['attrs']['accept']).lower()) if x.lstrip('.') not in ok]
+            if bad:
+                errs.append(f"{ln}행: file 블록 accept 에 허용되지 않는 확장자 {bad}")
         if t in ('embed', 'html') and not b['attrs'].get('src') and not body.strip():
             errs.append(f'{ln}행: embed 에 src 도 HTML 본문도 없습니다')
         for m in re.finditer(r'!\[[^\]]*\]\(([^)\s]+)', body):

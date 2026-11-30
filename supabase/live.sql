@@ -77,3 +77,25 @@ create policy live_uploads_delete on storage.objects for delete to authenticated
 
 -- (선택) 오래된 회차 정리: 90일 지난 참여 글 지우기
 -- delete from public.live_posts where created_at < now() - interval '90 days';
+
+-- ── 업그레이드 2(문서·HTML 파일 올리기) 내용도 함께 실행합니다 ──
+-- 1) 참여 글 종류에 'file' 추가 + 파일 크기 칸
+alter table public.live_posts drop constraint if exists live_posts_kind_check;
+alter table public.live_posts add constraint live_posts_kind_check
+  check (kind in ('answer', 'board', 'upload', 'check', 'help', 'file'));
+alter table public.live_posts add column if not exists size integer not null default 0 check (size >= 0);
+
+-- 2) 문서 저장소: 공개 읽기, 10MB 이하, 정해진 확장자만 올리기
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('live-files', 'live-files', true, 10485760)
+on conflict (id) do update set public = true, file_size_limit = 10485760;
+
+drop policy if exists live_files_insert on storage.objects;
+create policy live_files_insert on storage.objects for insert to anon, authenticated
+  with check (
+    bucket_id = 'live-files'
+    and lower(storage.extension(name)) = any (array['pdf','hwp','hwpx','doc','docx','ppt','pptx','xls','xlsx','csv','txt','md','html','htm','zip'])
+  );
+drop policy if exists live_files_delete on storage.objects;
+create policy live_files_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'live-files' and (auth.jwt() ->> 'email') = 'admin@ptw.local');

@@ -12,12 +12,14 @@ assets/js/
   blocks.js           블록 렌더러(카드·체험·참여)
   lesson.js           수업 페이지: 보기 방식, 목차·진행률, 따라가기·잠금·공지·스포트라이트, 진행자 도구
   live.js             Supabase REST 폴링 + 로컬 시험용 백엔드
+  rt.js, follow.js    실시간 따라가기(Supabase Realtime 웹소켓): 진행자 스크롤·커서·클릭 전달
   home.js, md.js, prefs.js, config.js
 assets/css/app.css    디자인 토큰(docs/DESIGN.md) + 모든 화면 스타일
 lessons/<slug>/lesson.md   수업 파일 (형식: docs/lesson-format.md)
 lessons/_shared/      여러 수업이 함께 쓰는 그림
 lessons/index.json    tools/check.py 가 만드는 목록 (손으로 고치지 않음)
 supabase/live.sql     참여 기능 테이블·권한(대시보드 SQL Editor 에서 1회 실행)
+supabase/live-2.sql   업그레이드: 문서·HTML 파일 올리기(live.sql 을 이미 실행했다면 이것만 1회)
 tools/check.py        수업 파일 점검 + index.json 생성
 tools/migrate.py      예전 Supabase 강의 → 파일 변환(이미 실행함)
 legacy/index.html     예전 Vue 앱(보관용, 고치지 않음)
@@ -48,6 +50,8 @@ sw.js                 오프라인 캐시
 - `live_state` 한 줄(강의별): 회차(run), 현재 단계, 열린 단계, 따라가기, 공지, 스포트라이트, 종료(복습 모드).
 - `live_posts`: 참여 글. 회차별로 나뉨. 연수생은 읽기·올리기, 진행자만 삭제.
 - 폴링: 상태 5초(따라가기 켜면 2.5초), 글 6초(보이는 참여 블록이 있을 때만, 증분 조회). 무료 플랜 안에서 운영하는 것이 목표이므로 간격을 줄이거나 전체 조회로 바꾸지 않습니다.
+- 실시간 따라가기: 진행자가 [따라가기]를 켰을 때만 웹소켓(채널 `ptw-<slug>`)에 연결합니다. 좌표는 블록 기준 비율로 보내 화면 크기가 달라도 맞습니다. 커서 초당 10번, 스크롤 초당 5번이 상한입니다. Supabase 무료 플랜의 실시간 메시지(월 200만 건)는 받는 사람 수만큼 곱해지므로 이 상한을 올리지 않습니다.
+- 공개 채널이라 커서·스크롤 신호는 누구나 보낼 수 있습니다(잠금·공지 같은 상태는 DB 권한으로 보호). 연수생이 직접 스크롤하면 따라가기가 잠시 꺼집니다.
 
 ## 하지 않는 것
 
