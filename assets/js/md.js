@@ -2,14 +2,6 @@ import { marked } from '../vendor/marked.esm.js';
 
 marked.setOptions({ gfm: true, breaks: true });
 
-const renderer = new marked.Renderer();
-const baseLink = renderer.link.bind(renderer);
-renderer.link = function (token) {
-  const html = baseLink(token);
-  return /^https?:\/\//i.test(token.href) ? html.replace('<a ', '<a target="_blank" rel="noopener" ') : html;
-};
-marked.use({ renderer });
-
 // 수업 파일은 저장소 안의 신뢰된 내용이므로 HTML 을 그대로 허용합니다.
 // 참여자가 올린 글은 절대 이 함수로 그리지 않습니다(textContent 사용).
 export function mdToHtml(src) {
@@ -33,7 +25,14 @@ export function decorate(root) {
     b.addEventListener('click', () => copyText(pre.querySelector('code')?.innerText ?? pre.innerText, b));
     pre.appendChild(b);
   });
+  root.querySelectorAll('a[href^="http"]').forEach((a) => {
+    a.target = '_blank';
+    a.rel = 'noopener';
+  });
+  const base = document.documentElement.dataset.base || '';
   root.querySelectorAll('img').forEach((img) => {
+    const src = img.getAttribute('src') || '';
+    if (base && src && !/^(https?:|data:|\/|#)/.test(src)) img.setAttribute('src', base + src);
     img.loading = 'lazy';
     img.addEventListener('click', () => openLightbox(img.src, img.alt));
   });

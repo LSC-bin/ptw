@@ -1,0 +1,79 @@
+-- 교사 AI 연수 · 실시간 참여 기능 테이블
+-- Supabase 대시보드 → SQL Editor 에 이 파일 전체를 붙여 넣고 [Run] 을 한 번 누르면 됩니다.
+-- 여러 번 실행해도 안전합니다(이미 있으면 건너뜀).
+-- 진행자 계정: Authentication 에 있는 admin@ptw.local (기존 ptw 관리자 계정)
+
+-- 1) 진행 상태: 강의마다 한 줄
+create table if not exists public.live_state (
+  lesson     text primary key check (char_length(lesson) <= 80),
+  run        text not null default 'open' check (char_length(run) <= 40),
+  step       text check (char_length(step) <= 80),
+  unlocked   jsonb not null default '[]'::jsonb,
+  follow     boolean not null default false,
+  notice     text not null default '' check (char_length(notice) <= 300),
+  spotlight  jsonb,
+  ended      boolean not null default false,
+  updated_at timestamptz not null default now()
+);
+
+-- 2) 참여 글: 답변·링크·그림·체크·도움 요청
+create table if not exists public.live_posts (
+  id         bigint generated always as identity primary key,
+  lesson     text not null check (char_length(lesson) <= 80),
+  run        text not null check (char_length(run) <= 40),
+  block      text not null check (char_length(block) <= 80),
+  kind       text not null check (kind in ('answer', 'board', 'upload', 'check', 'help')),
+  name       text not null default '' check (char_length(name) between 1 and 40),
+  title      text not null default '' check (char_length(title) <= 120),
+  body       text not null default '' check (char_length(body) <= 2000),
+  link       text not null default '' check (char_length(link) <= 500 and (link = '' or link ~* '^https?://')),
+  img        text not null default '' check (char_length(img) <= 500),
+  created_at timestamptz not null default now()
+);
+create index if not exists live_posts_lesson_run_id on public.live_posts (lesson, run, id);
+
+alter table public.live_state enable row level security;
+alter table public.live_posts enable row level security;
+
+-- 누구나 읽기 / 진행자만 상태 바꾸기
+drop policy if exists live_state_read on public.live_state;
+create policy live_state_read on public.live_state for select to anon, authenticated using (true);
+drop policy if exists live_state_host on public.live_state;
+create policy live_state_host on public.live_state for all to authenticated
+  using ((auth.jwt() ->> 'email') = 'admin@ptw.local')
+  with check ((auth.jwt() ->> 'email') = 'admin@ptw.local');
+
+-- 누구나 읽기·올리기(진행 중인 회차에만) / 진행자만 지우기
+drop policy if exists live_posts_read on public.live_posts;
+create policy live_posts_read on public.live_posts for select to anon, authenticated using (true);
+drop policy if exists live_posts_insert on public.live_posts;
+create policy live_posts_insert on public.live_posts for insert to anon, authenticated
+  with check (
+    not exists (select 1 from public.live_state s where s.lesson = live_posts.lesson and s.ended)
+    and (
+      run = coalesce((select s.run from public.live_state s where s.lesson = live_posts.lesson), 'open')
+    )
+  );
+drop policy if exists live_posts_delete on public.live_posts;
+create policy live_posts_delete on public.live_posts for delete to authenticated
+  using ((auth.jwt() ->> 'email') = 'admin@ptw.local');
+
+grant select on public.live_state to anon, authenticated;
+grant insert, update, delete on public.live_state to authenticated;
+grant select, insert on public.live_posts to anon, authenticated;
+grant delete on public.live_posts to authenticated;
+
+-- 3) 그림 저장소: 공개 읽기, 500KB 이하 그림만 올리기
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('live-uploads', 'live-uploads', true, 524288, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update set public = true, file_size_limit = 524288, allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp'];
+
+drop policy if exists live_uploads_insert on storage.objects;
+create policy live_uploads_insert on storage.objects for insert to anon, authenticated
+  with check (bucket_id = 'live-uploads');
+drop policy if exists live_uploads_delete on storage.objects;
+create policy live_uploads_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'live-uploads' and (auth.jwt() ->> 'email') = 'admin@ptw.local');
+
+-- (선택) 오래된 회차 정리: 90일 지난 참여 글 지우기
+-- delete from public.live_posts where created_at < now() - interval '90 days';

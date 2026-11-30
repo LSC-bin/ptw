@@ -1,0 +1,735 @@
+// 블록 렌더러. 각 함수는 (block, ctx) → HTMLElement 를 돌려줍니다.
+// 블록 문법은 docs/lesson-format.md 참고.
+import { el, mdInto, copyText, copyPayload, toast, openLightbox } from './md.js';
+import { splitPanes } from './parse.js';
+import { prefs } from './prefs.js';
+import { shrinkImage } from './live.js';
+
+export const STICKERS = ['#62aef0', '#d6b6f6', '#ff64c8', '#dd5b00', '#2a9d99', '#1aae39', '#391c57', '#523410'];
+export const STEP_COLORS = ['#0075de', '#2a9d99', '#dd5b00', '#ff64c8', '#1aae39', '#391c57', '#62aef0', '#523410'];
+export function stickers(n, seed = 7) {
+  const box = el('div', { class: 'stickers', 'aria-hidden': 'true' });
+  let x = seed;
+  const rnd = () => ((x = (x * 9301 + 49297) % 233280) / 233280);
+  for (let i = 0; i < n; i++) {
+    const s = 14 + rnd() * 30;
+    box.appendChild(el('i', { style: `width:${s}px;height:${s}px;left:${55 + rnd() * 42}%;top:${8 + rnd() * 80}%;background:${STICKERS[i % STICKERS.length]};--rot:${rnd() * 40 - 20}deg;border-radius:${rnd() > 0.5 ? '50%' : '9px'}` }));
+  }
+  return box;
+}
+
+
+export const resolve = (src, ctx) => (/^(https?:|data:|\/)/.test(src || '') ? src : ctx.base + (src || ''));
+const BOOL = (v) => v === true || v === 'true' || v === '1' || v === 'yes';
+
+function md(src, cls = 'md') {
+  return mdInto(el('div', { class: cls }), src);
+}
+function titleEl(b) {
+  return b.title ? el('h3', { class: 'blk-title', text: b.title }) : null;
+}
+function wrap(b, ...kids) {
+  return el('section', { class: 'blk blk-' + b.type, id: b.attrs.id ? b.attrs.id : null, 'data-block': b.id }, ...kids);
+}
+
+// ── 기본 ────────────────────────────────────────────
+function mdBlock(b) {
+  return el('div', { class: 'blk' }, md(b.body));
+}
+
+export function renderCard(b, ctx) {
+  const a = b.attrs;
+  const firstLine = (b.body.split('\n').find((l) => l.trim()) || '').trim();
+  const bodyHasHeading = /^#{1,3}\s/.test(firstLine);
+  const tags = String(a.tag || '').split(/\s*,\s*/).filter(Boolean);
+  const card = el('article', { class: 'card' + (BOOL(a.wide) ? ' wide' : '') + (BOOL(a.pin) ? ' pinned' : ''), id: 'card-' + b.id });
+  if (tags.length || BOOL(a.pin)) {
+    card.appendChild(
+      el('div', { class: 'card-top' }, el('div', { class: 'tags' }, BOOL(a.pin) ? el('span', { class: 'pill', text: '고정' }) : null, ...tags.map((t) => el('span', { class: 'pill plain', text: t }))))
+    );
+  }
+  if (b.title && !bodyHasHeading) card.appendChild(el('h3', { class: 'card-title', text: b.title }));
+  if (a.img) {
+    const img = el('img', { class: 'card-img', src: resolve(a.img, ctx), alt: a.alt || b.title || '', loading: 'lazy' });
+    img.addEventListener('click', () => openLightbox(img.src, img.alt));
+    card.appendChild(img);
+  }
+  const body = md(b.body);
+  card.appendChild(body);
+  const long = b.body.length > 900 && !BOOL(a.open);
+  let more;
+  if (long) {
+    card.classList.add('collapsed');
+    more = el('button', { class: 'more-btn', type: 'button', text: '더 보기 ↓' });
+    more.addEventListener('click', () => {
+      const c = card.classList.toggle('collapsed');
+      more.textContent = c ? '더 보기 ↓' : '접기 ↑';
+    });
+    card.appendChild(more);
+  }
+  const foot = el('div', { class: 'card-foot' });
+  const favOn = prefs.isFav(ctx.slug, b.id);
+  const fav = el('button', { class: 'icon-btn fav' + (favOn ? ' on' : ''), type: 'button', title: '즐겨찾기', 'aria-pressed': String(favOn), text: favOn ? '★' : '☆' });
+  fav.addEventListener('click', () => {
+    const on = prefs.toggleFav(ctx.slug, b.id, b.title || firstLine.replace(/^#+\s*/, ''), ctx.step && ctx.step.id);
+    fav.classList.toggle('on', on);
+    fav.textContent = on ? '★' : '☆';
+    fav.setAttribute('aria-pressed', String(on));
+    toast(on ? '즐겨찾기에 담았습니다' : '즐겨찾기에서 뺐습니다');
+    ctx.onFav && ctx.onFav();
+  });
+  foot.appendChild(fav);
+  foot.appendChild(el('span', { class: 'spacer' }));
+  if (BOOL(a.copy)) {
+    const btn = el('button', { class: 'btn util', type: 'button', text: '복사' });
+    btn.addEventListener('click', () => copyText(copyPayload(b.body), btn));
+    foot.appendChild(btn);
+  }
+  card.appendChild(foot);
+  return card;
+}
+
+function prompt(b) {
+  const text = b.body.replace(/^\n+|\n+$/g, '');
+  const btn = el('button', { class: 'btn util sm', type: 'button', text: '복사' });
+  btn.addEventListener('click', () => copyText(text, btn));
+  return wrap(
+    b,
+    el('div', { class: 'prompt' }, el('div', { class: 'prompt-head' }, el('span', { class: 't', text: b.title || '프롬프트' }), btn), el('pre', {}, el('code', { text: text })))
+  );
+}
+
+function callout(b) {
+  const tone = b.attrs.tone || 'info';
+  const icons = { info: 'ⓘ', tip: '💡', warn: '⚠️', ok: '✅' };
+  const box = el('div', { class: 'callout ' + tone }, el('div', { class: 'ic', 'aria-hidden': 'true', text: b.attrs.icon || icons[tone] || 'ⓘ' }));
+  const inner = el('div', { class: 'md' });
+  if (b.title) inner.appendChild(el('p', {}, el('b', { text: b.title })));
+  const m = md(b.body);
+  while (m.firstChild) inner.appendChild(m.firstChild);
+  box.appendChild(inner);
+  return wrap(b, box);
+}
+
+function stepsBlock(b, ctx) {
+  const m = md(b.body);
+  const list = m.querySelector('ol, ul');
+  if (list) {
+    list.classList.add('steps-list');
+    if (BOOL(b.attrs.check)) {
+      const ticks = prefs.ticks(ctx.slug, b.id);
+      [...list.children].forEach((li, i) => {
+        const cb = el('input', { type: 'checkbox', class: 'tick', 'aria-label': '했어요' });
+        cb.checked = !!ticks[i];
+        li.classList.toggle('done', cb.checked);
+        cb.addEventListener('change', () => {
+          li.classList.toggle('done', cb.checked);
+          prefs.setTick(ctx.slug, b.id, i, cb.checked);
+        });
+        li.appendChild(cb);
+      });
+    }
+  }
+  return wrap(b, titleEl(b), m);
+}
+
+function compare(b) {
+  const panes = splitPanes(b.body);
+  return wrap(
+    b,
+    titleEl(b),
+    el(
+      'div',
+      { class: 'compare' },
+      panes.map((p, i) =>
+        el('div', { class: 'col' }, el('div', { class: 'col-head', style: `background:${STEP_COLORS[i % STEP_COLORS.length]}`, text: p.label || `${i + 1}` }), el('div', { class: 'col-body' }, md(p.body)))
+      )
+    )
+  );
+}
+
+function tabs(b) {
+  const panes = splitPanes(b.body);
+  const bar = el('div', { class: 'tab-bar', role: 'tablist' });
+  const box = el('div', { class: 'tabs' }, bar);
+  const views = panes.map((p, i) => {
+    const v = el('div', { class: 'tab-pane', role: 'tabpanel' }, md(p.body));
+    v.hidden = i !== 0;
+    box.appendChild(v);
+    return v;
+  });
+  const btns = panes.map((p, i) => {
+    const btn = el('button', { type: 'button', role: 'tab', class: i === 0 ? 'on' : '', text: p.label || `보기 ${i + 1}` });
+    btn.addEventListener('click', () => {
+      btns.forEach((x, j) => x.classList.toggle('on', j === i));
+      views.forEach((v, j) => (v.hidden = j !== i));
+    });
+    bar.appendChild(btn);
+    return btn;
+  });
+  return wrap(b, titleEl(b), box);
+}
+
+function reveal(b) {
+  const panes = splitPanes(b.body);
+  const bar = el('div', { class: 'reveal-bar' });
+  const layers = panes.map((p) => {
+    const l = el('div', { class: 'reveal-layer panel' }, p.label ? el('div', { class: 'eyebrow', text: p.label }) : null, md(p.body));
+    l.hidden = true;
+    return l;
+  });
+  let shown = 0;
+  const btns = panes.map((p, i) => {
+    const btn = el('button', { class: 'btn util', type: 'button', text: `${'①②③④⑤⑥⑦⑧⑨⑩'[i] || i + 1} ${p.label || '다음'}` });
+    btn.addEventListener('click', () => set(i + 1 === shown ? i : i + 1));
+    bar.appendChild(btn);
+    return btn;
+  });
+  const reset = el('button', { class: 'btn ghost sm', type: 'button', text: '처음부터' });
+  reset.addEventListener('click', () => set(0));
+  bar.appendChild(reset);
+  function set(n) {
+    shown = n;
+    layers.forEach((l, i) => (l.hidden = i >= n));
+    btns.forEach((x, i) => x.classList.toggle('on', i < n));
+  }
+  const holder = el('div', {}, layers);
+  if (BOOL(b.attrs.open)) set(layers.length);
+  return wrap(b, titleEl(b), bar, holder);
+}
+
+function quiz(b) {
+  const lines = b.body.split('\n');
+  const opts = [];
+  const exp = [];
+  const q = [];
+  for (const line of lines) {
+    const m = line.match(/^\s*[-*]\s*\[( |x|X)\]\s*(.+)$/);
+    if (m) opts.push({ right: m[1] !== ' ', text: m[2] });
+    else if (/^\s*>/.test(line)) exp.push(line.replace(/^\s*>\s?/, ''));
+    else if (!opts.length) q.push(line);
+  }
+  const multi = opts.filter((o) => o.right).length > 1;
+  const box = el('div', { class: 'panel' });
+  box.appendChild(el('div', { class: 'quiz-q' }, md(b.title || q.join('\n'), 'md')));
+  if (b.title && q.join('').trim()) box.appendChild(md(q.join('\n')));
+  const list = el('div', { class: 'quiz-opts', role: 'group' });
+  const expBox = exp.length ? el('div', { class: 'quiz-exp md' }) : null;
+  if (expBox) {
+    mdInto(expBox, exp.join('\n'));
+    expBox.hidden = true;
+  }
+  const status = el('span', { class: 'small muted' });
+  let picked = new Set();
+  let done = false;
+  const btns = opts.map((o, i) => {
+    const btn = el('button', { class: 'quiz-opt', type: 'button' }, el('span', { class: 'k', text: 'ABCDEFGH'[i] }), el('span', { html: mdInto(el('span'), o.text).querySelector('p')?.innerHTML || o.text }));
+    btn.addEventListener('click', () => {
+      if (done) return;
+      if (multi) {
+        picked.has(i) ? picked.delete(i) : picked.add(i);
+        btn.classList.toggle('on', picked.has(i));
+        btn.style.borderColor = picked.has(i) ? 'var(--ink)' : '';
+      } else {
+        picked = new Set([i]);
+        check();
+      }
+    });
+    list.appendChild(btn);
+    return btn;
+  });
+  function check() {
+    done = true;
+    let ok = true;
+    opts.forEach((o, i) => {
+      if (o.right) btns[i].classList.add('right');
+      else if (picked.has(i)) {
+        btns[i].classList.add('wrong');
+        ok = false;
+      }
+      if (o.right && !picked.has(i)) ok = false;
+      btns[i].style.borderColor = '';
+    });
+    status.textContent = ok ? '정답입니다!' : '다시 한 번 살펴보세요.';
+    status.style.color = ok ? 'var(--ok)' : 'var(--bad)';
+    if (expBox) expBox.hidden = false;
+    again.hidden = false;
+    submit.hidden = true;
+  }
+  const submit = el('button', { class: 'btn primary sm', type: 'button', text: '확인' });
+  submit.hidden = !multi;
+  submit.addEventListener('click', () => picked.size && check());
+  const again = el('button', { class: 'btn ghost sm', type: 'button', text: '다시 풀기' });
+  again.hidden = true;
+  again.addEventListener('click', () => {
+    done = false;
+    picked = new Set();
+    btns.forEach((x) => (x.className = 'quiz-opt'));
+    status.textContent = multi ? '정답을 모두 고르세요' : '';
+    status.style.color = '';
+    if (expBox) expBox.hidden = true;
+    again.hidden = true;
+    submit.hidden = !multi;
+  });
+  if (multi) status.textContent = '정답을 모두 고르세요';
+  box.appendChild(list);
+  if (expBox) box.appendChild(expBox);
+  box.appendChild(el('div', { class: 'quiz-foot' }, status, el('span', {}, submit, again)));
+  return wrap(b, box);
+}
+
+function flip(b) {
+  const panes = splitPanes(b.body);
+  const grid = el('div', { class: 'flips' });
+  panes.forEach((p, i) => {
+    const front = el('div', { class: 'flip-face front' }, b.attrs.front ? el('div', { class: 'label', text: b.attrs.front }) : null, md(p.label || '?'), el('div', { class: 'hint', text: '눌러서 뒤집기 ↻' }));
+    const back = el('div', { class: 'flip-face back' }, b.attrs.back ? el('div', { class: 'label', text: b.attrs.back }) : null, md(p.body), el('div', { class: 'hint', text: '다시 누르면 앞면' }));
+    front.style.borderTop = `4px solid ${STICKERS[i % STICKERS.length]}`;
+    const card = el('button', { class: 'flip', type: 'button', 'aria-pressed': 'false' }, el('div', { class: 'flip-in' }, front, back));
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('a, .copy-mini')) return;
+      const on = card.classList.toggle('on');
+      card.setAttribute('aria-pressed', String(on));
+    });
+    grid.appendChild(card);
+  });
+  return wrap(b, titleEl(b), grid);
+}
+
+// 슬라이더 계산
+//   A | AI의 성능 | 0..10 = 4        (변수 | 이름 | 최소..최대[:간격] = 기본값)
+//   = A*B | C · 결과 | 100           (= 식 | 이름 | 막대 최대값)
+//   > 해마다 A만 커질 때: A=10, B=1   (미리 정한 값 단추)
+function safeExpr(expr, names) {
+  if (!/^[\w\s+\-*/%().,?:<>=!&|]*$/.test(expr)) return () => NaN;
+  try {
+    const f = new Function(...names, 'Math', `"use strict"; return (${expr});`);
+    return (vals) => f(...names.map((n) => vals[n]), Math);
+  } catch {
+    return () => NaN;
+  }
+}
+function slider(b) {
+  const vars = [];
+  const outs = [];
+  const presets = [];
+  for (const raw of b.body.split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (line.startsWith('=')) {
+      const [expr, label, max] = line.slice(1).split('|').map((s) => s.trim());
+      outs.push({ expr, label: label || expr, max: Number(max) || 0 });
+    } else if (line.startsWith('>')) {
+      const [label, rest] = line.slice(1).split(/:(?=[^:]*$)/);
+      const vals = {};
+      (rest || '').split(',').forEach((kv) => {
+        const [k, v] = kv.split('=').map((s) => s.trim());
+        if (k) vals[k] = Number(v);
+      });
+      presets.push({ label: label.trim(), vals });
+    } else {
+      const [name, label, range] = line.split('|').map((s) => s.trim());
+      const m = (range || '0..10 = 5').match(/(-?[\d.]+)\s*\.\.\s*(-?[\d.]+)(?:\s*:\s*([\d.]+))?(?:\s*=\s*(-?[\d.]+))?/);
+      if (!name || !m) continue;
+      vars.push({ name, label: label || name, min: +m[1], max: +m[2], step: m[3] ? +m[3] : 1, val: m[4] != null ? +m[4] : +m[1] });
+    }
+  }
+  const names = vars.map((v) => v.name);
+  const vals = Object.fromEntries(vars.map((v) => [v.name, v.val]));
+  const grid = el('div', { class: 'slider-grid' });
+  const inputs = {};
+  vars.forEach((v) => {
+    const id = `${b.id}-${v.name}`;
+    const out = el('span', { class: 'v', text: String(v.val) });
+    const inp = el('input', { type: 'range', id, min: v.min, max: v.max, step: v.step, value: v.val });
+    inp.addEventListener('input', () => {
+      vals[v.name] = +inp.value;
+      out.textContent = inp.value;
+      update();
+    });
+    inputs[v.name] = [inp, out];
+    grid.appendChild(el('div', { class: 'slider-row' }, el('label', { for: id, text: v.label }), inp, out));
+  });
+  const outBox = el('div', { class: 'slider-out' });
+  const outEls = outs.map((o) => {
+    const fn = safeExpr(o.expr, names);
+    const n = el('div', { class: 'n' });
+    const bar = o.max ? el('div', { class: 'bar' }, el('i')) : null;
+    outBox.appendChild(el('div', { class: 'o' }, el('div', { class: 'eyebrow', text: o.label }), n, bar));
+    return { fn, n, bar, o };
+  });
+  function update() {
+    outEls.forEach(({ fn, n, bar, o }) => {
+      const r = fn(vals);
+      n.textContent = Number.isFinite(r) ? String(Math.round(r * 100) / 100) : String(r ?? '');
+      if (bar) bar.firstChild.style.width = Math.max(0, Math.min(100, (r / o.max) * 100)) + '%';
+    });
+  }
+  update();
+  const pre = presets.length ? el('div', { class: 'presets' }) : null;
+  presets.forEach((p) => {
+    const btn = el('button', { class: 'btn util sm', type: 'button', text: p.label });
+    btn.addEventListener('click', () => {
+      Object.entries(p.vals).forEach(([k, v]) => {
+        if (!inputs[k]) return;
+        vals[k] = v;
+        inputs[k][0].value = v;
+        inputs[k][1].textContent = String(v);
+      });
+      update();
+    });
+    pre.appendChild(btn);
+  });
+  return wrap(b, titleEl(b), el('div', { class: 'panel' }, grid, outBox, pre));
+}
+
+// 프롬프트 조립기
+//   ? 역할 | 중학교 과학 교사 | 초등 담임교사 | *     (* 는 직접 쓰기 칸)
+//   >>>                                               (이 줄 아래는 틀. {역할} 자리에 고른 값)
+function builder(b) {
+  const [head, tpl] = b.body.split(/^>>>\s*$/m);
+  const groups = [];
+  for (const raw of head.split('\n')) {
+    const line = raw.trim();
+    if (!line.startsWith('?')) continue;
+    const parts = line.slice(1).split('|').map((s) => s.trim());
+    const label = parts.shift();
+    const multi = /\[\]$/.test(label);
+    groups.push({ label: label.replace(/\[\]$/, '').trim(), multi, opts: parts.filter((p) => p && p !== '*'), custom: parts.includes('*'), picked: new Set(), text: '' });
+  }
+  const outCode = el('code');
+  const copy = el('button', { class: 'btn primary sm', type: 'button', text: '프롬프트 복사' });
+  const box = el('div', { class: 'panel' });
+  groups.forEach((g) => {
+    const row = el('div', { class: 'choices' });
+    g.opts.forEach((o, i) => {
+      const c = el('button', { class: 'choice', type: 'button', text: o, 'aria-pressed': 'false' });
+      c.addEventListener('click', () => {
+        if (g.multi) g.picked.has(i) ? g.picked.delete(i) : g.picked.add(i);
+        else g.picked = g.picked.has(i) ? new Set() : new Set([i]);
+        [...row.children].forEach((x, j) => {
+          x.classList.toggle('on', g.picked.has(j));
+          x.setAttribute('aria-pressed', String(g.picked.has(j)));
+        });
+        update();
+      });
+      row.appendChild(c);
+    });
+    const grp = el('div', { class: 'builder-group' }, el('div', { class: 'gl', text: g.label + (g.multi ? ' (여러 개)' : '') }), row);
+    if (g.custom) {
+      const inp = el('input', { type: 'text', class: 'builder-custom', placeholder: '직접 쓰기' });
+      inp.addEventListener('input', () => {
+        g.text = inp.value;
+        update();
+      });
+      grp.appendChild(inp);
+    }
+    box.appendChild(grp);
+  });
+  const value = (g) => [...[...g.picked].sort().map((i) => g.opts[i]), g.text.trim()].filter(Boolean).join(', ');
+  function update() {
+    let out;
+    if (tpl && tpl.trim()) {
+      out = tpl.trim().replace(/\{([^{}]+)\}/g, (m, k) => {
+        const g = groups.find((x) => x.label === k.trim());
+        return g ? value(g) || `[${g.label}]` : m;
+      });
+    } else {
+      out = groups.map((g) => `## ${g.label}\n${value(g) || `[${g.label}]`}`).join('\n\n');
+    }
+    outCode.textContent = out;
+  }
+  update();
+  copy.addEventListener('click', () => copyText(outCode.textContent, copy));
+  box.appendChild(el('div', { class: 'builder-out' }, el('div', { class: 'eyebrow', text: '완성된 프롬프트' }), el('pre', {}, outCode), copy));
+  return wrap(b, titleEl(b), box);
+}
+
+// HTML 체험 카드: src=파일 또는 본문에 HTML. 항상 sandbox 안에서 실행됩니다.
+function embed(b, ctx) {
+  const h = Number(b.attrs.height) || 460;
+  const frame = el('iframe', { title: b.title || '체험', loading: 'lazy', sandbox: 'allow-scripts allow-forms allow-popups allow-modals allow-downloads', allow: 'fullscreen; clipboard-write', referrerpolicy: 'no-referrer', style: `height:${h}px` });
+  if (b.attrs.src) frame.src = /^https?:/.test(b.attrs.src) ? b.attrs.src : ctx.base + b.attrs.src;
+  else frame.srcdoc = b.body;
+  const full = el('button', { class: 'btn util sm', type: 'button', text: '크게 보기' });
+  const reload = el('button', { class: 'btn ghost sm', type: 'button', text: '처음으로' });
+  const box = el('div', { class: 'embed' }, el('div', { class: 'embed-head' }, el('span', { class: 't', text: b.title || '체험해 보기' }), reload, full), frame);
+  full.addEventListener('click', () => {
+    const on = box.classList.toggle('full');
+    full.textContent = on ? '닫기' : '크게 보기';
+    document.body.style.overflow = on ? 'hidden' : '';
+  });
+  reload.addEventListener('click', () => {
+    if (frame.srcdoc) {
+      const s = frame.srcdoc;
+      frame.srcdoc = '';
+      frame.srcdoc = s;
+    } else frame.src = frame.src;
+  });
+  if (b.attrs.src && !/^https?:/.test(b.attrs.src)) {
+    box.querySelector('.embed-head').insertBefore(el('a', { class: 'btn ghost sm', href: ctx.base + b.attrs.src, target: '_blank', rel: 'noopener', text: '새 창' }), full);
+  }
+  return wrap(b, box, b.body && b.attrs.src ? md(b.body) : null);
+}
+
+function image(b, ctx) {
+  const src = resolve(b.attrs.src, ctx);
+  const img = el('img', { src, alt: b.attrs.alt || b.title || '', loading: 'lazy' });
+  img.addEventListener('click', () => openLightbox(img.src, img.alt));
+  return wrap(b, el('figure', {}, img, b.title || b.body ? el('figcaption', {}, b.title ? el('b', { text: b.title + ' ' }) : null, b.body.trim()) : null));
+}
+
+function video(b, ctx) {
+  const src = b.attrs.src || b.body.trim();
+  let node;
+  const yt = src.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([\w-]{6,})/);
+  if (yt) node = el('iframe', { src: `https://www.youtube-nocookie.com/embed/${yt[1]}`, title: b.title || '영상', allow: 'accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen', loading: 'lazy' });
+  else node = el('video', { src: /^https?:/.test(src) ? src : ctx.base + src, controls: true, preload: 'metadata', playsinline: true });
+  return wrap(b, titleEl(b), el('div', { class: 'video' }, node));
+}
+
+export function qrSvg(text, cell = 4) {
+  if (!window.qrcode) return el('div', { class: 'small muted', text: text });
+  const q = window.qrcode(0, 'M');
+  q.addData(text);
+  q.make();
+  const holder = el('div', { class: 'qr', html: q.createSvgTag({ cellSize: cell, margin: 0, scalable: true }) });
+  return holder;
+}
+function qr(b, ctx) {
+  const url = b.attrs.url || ctx.shareUrl();
+  return wrap(b, titleEl(b), el('div', { class: 'qr-box panel' }, qrSvg(url), el('div', {}, b.body.trim() ? md(b.body) : null, el('div', { class: 'url', text: url }), el('div', { style: 'margin-top:10px' }, copyBtn(url, '주소 복사')))));
+}
+function copyBtn(text, label) {
+  const btn = el('button', { class: 'btn util sm', type: 'button', text: label || '복사' });
+  btn.addEventListener('click', () => copyText(text, btn));
+  return btn;
+}
+
+function note(b, ctx) {
+  const n = wrap(b, el('div', { class: 'host-note' }, el('div', { class: 'lbl', text: '진행자 메모 · 연수생에게는 보이지 않습니다' }), md(b.body)));
+  n.classList.add('host-only');
+  n.hidden = !ctx.isHost();
+  return n;
+}
+
+// ── 참여 블록 ───────────────────────────────────────
+const KIND = { answer: 'answer', board: 'board', upload: 'upload', check: 'check' };
+
+function liveBlock(b, ctx) {
+  const kind = KIND[b.type];
+  const box = el('div', { class: 'live' });
+  const count = el('span', { class: 'count' });
+  box.appendChild(el('div', { class: 'live-head' }, el('span', { class: 't', text: b.title || defaultTitle(kind) }), count));
+  if (b.body.trim()) box.appendChild(el('div', { style: 'padding:12px 16px 0' }, md(b.body)));
+  const notice = el('div', { class: 'readonly-note' });
+  notice.hidden = true;
+  box.appendChild(notice);
+  const form = kind === 'check' ? null : buildForm(kind, b, ctx);
+  if (form) box.appendChild(form.el);
+  const list = el('div', { class: 'live-list' + (kind === 'upload' ? ' grid' : '') });
+  const checkBox = kind === 'check' ? buildCheck(b, ctx) : null;
+  if (checkBox) box.appendChild(checkBox.el);
+  else box.appendChild(list);
+
+  const render = () => {
+    const live = ctx.live;
+    const st = live ? live.status : 'missing';
+    const ro = live && live.ended;
+    if (st === 'missing') {
+      notice.hidden = false;
+      notice.textContent = '참여 기능이 아직 켜지지 않았습니다. (진행자: supabase/live.sql 을 한 번 실행해 주세요)';
+    } else if (st === 'offline') {
+      notice.hidden = false;
+      notice.textContent = '연결이 잠시 끊겼습니다. 다시 연결되면 자동으로 이어집니다.';
+    } else if (ro) {
+      notice.hidden = false;
+      notice.textContent = '연수가 끝나 읽기 전용입니다. 올라온 내용은 계속 볼 수 있습니다.';
+    } else notice.hidden = true;
+    if (form) form.el.hidden = st === 'missing' || ro;
+    const posts = live ? live.postsFor(b.id) : [];
+    if (checkBox) return checkBox.update(posts, ro || st === 'missing');
+    count.textContent = posts.length ? `${posts.length}개` : '';
+    list.replaceChildren(...(posts.length ? posts.map((p) => postEl(p, kind, ctx)).reverse() : [el('div', { class: 'live-empty', text: '아직 올라온 내용이 없습니다. 첫 번째로 올려 보세요!' })]));
+  };
+  const node = wrap(b, box);
+  ctx.registerLive(node, b.id, render);
+  render();
+  return node;
+}
+function defaultTitle(kind) {
+  return { answer: '한 줄 답변', board: '링크 공유', upload: '그림과 프롬프트 올리기', check: '다 했으면 눌러 주세요' }[kind];
+}
+
+function nameInput() {
+  const inp = el('input', { type: 'text', maxlength: 40, placeholder: '이름(별명 가능)', value: prefs.get('name', ''), autocomplete: 'nickname', 'aria-label': '이름' });
+  inp.addEventListener('change', () => prefs.set('name', inp.value.trim()));
+  return inp;
+}
+
+function buildForm(kind, b, ctx) {
+  const name = nameInput();
+  const f = el('form', { class: 'live-form' });
+  const fields = {};
+  if (kind === 'answer') {
+    fields.body = el(b.attrs.long ? 'textarea' : 'input', { type: 'text', maxlength: 2000, placeholder: b.attrs.placeholder || '여기에 적어 주세요', 'aria-label': '답변' });
+    f.appendChild(el('div', { class: 'row' }, name, fields.body));
+  } else if (kind === 'board') {
+    fields.title = el('input', { type: 'text', maxlength: 120, placeholder: '제목', 'aria-label': '제목' });
+    fields.link = el('input', { type: 'url', maxlength: 500, placeholder: 'https:// 로 시작하는 주소', 'aria-label': '링크' });
+    fields.body = el('input', { type: 'text', maxlength: 500, placeholder: '한 줄 설명(선택)', 'aria-label': '설명' });
+    f.append(el('div', { class: 'row' }, name, fields.title), fields.link, fields.body);
+  } else if (kind === 'upload') {
+    fields.file = el('input', { type: 'file', accept: 'image/*', 'aria-label': '그림 파일' });
+    fields.body = el('textarea', { maxlength: 2000, placeholder: '그림을 만든 프롬프트', 'aria-label': '프롬프트' });
+    f.append(el('div', { class: 'row' }, name, fields.file), fields.body);
+  }
+  const submit = el('button', { class: 'btn primary', type: 'submit', text: '올리기' });
+  f.appendChild(el('div', { class: 'acts' }, el('span', { class: 'note', text: kind === 'upload' ? '그림은 올리기 전에 작게 줄여서 보냅니다.' : '연락처 같은 개인정보는 적지 말아 주세요.' }), submit));
+  let last = 0;
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const nm = name.value.trim();
+    if (!nm) return toast('이름을 적어 주세요', true), name.focus();
+    if (Date.now() - last < 8000) return toast('잠시 후 다시 올려 주세요', true);
+    const p = { block: b.id, kind, name: nm };
+    try {
+      if (kind === 'answer') {
+        p.body = fields.body.value.trim();
+        if (!p.body) return toast('내용을 적어 주세요', true);
+      } else if (kind === 'board') {
+        p.title = fields.title.value.trim();
+        p.link = fields.link.value.trim();
+        p.body = fields.body.value.trim();
+        if (!p.title) return toast('제목을 적어 주세요', true);
+        if (p.link && !/^https?:\/\//i.test(p.link)) return toast('링크는 http(s):// 로 시작해야 합니다', true);
+      } else if (kind === 'upload') {
+        const file = fields.file.files[0];
+        if (!file) return toast('그림 파일을 골라 주세요', true);
+        p.body = fields.body.value.trim();
+        submit.disabled = true;
+        submit.textContent = '줄이는 중…';
+        const blob = await shrinkImage(file);
+        submit.textContent = '올리는 중…';
+        p.img = await ctx.live.upload(blob);
+      }
+      submit.disabled = true;
+      prefs.set('name', nm);
+      await ctx.live.addPost(p);
+      last = Date.now();
+      f.reset();
+      name.value = nm;
+      toast('올렸습니다');
+    } catch (err) {
+      toast(err.message || '올리지 못했습니다', true);
+    } finally {
+      submit.disabled = false;
+      submit.textContent = '올리기';
+    }
+  });
+  return { el: f };
+}
+
+function buildCheck(b, ctx) {
+  const mineKey = 'check:' + ctx.slug + ':' + b.id;
+  const big = el('div', { class: 'big', text: '0' });
+  const name = nameInput();
+  name.style.maxWidth = '200px';
+  const btn = el('button', { class: 'btn primary', type: 'button', text: b.attrs.label || '다 했어요 ✋' });
+  const box = el('div', {}, el('div', { class: 'check-box' }, el('div', {}, big, el('div', { class: 'small muted', text: '명이 눌렀습니다' })), el('span', { style: 'flex:1' }), name, btn));
+  const names = el('div', { class: 'check-names' });
+  box.appendChild(names);
+  btn.addEventListener('click', async () => {
+    const nm = name.value.trim() || '익명';
+    try {
+      btn.disabled = true;
+      await ctx.live.addPost({ block: b.id, kind: 'check', name: nm });
+      sessionStorage.setItem(mineKey + ':' + ctx.live.run, '1');
+      prefs.set('name', name.value.trim() || prefs.get('name', ''));
+      toast('눌렀습니다');
+    } catch (e) {
+      toast(e.message, true);
+      btn.disabled = false;
+    }
+  });
+  return {
+    el: box,
+    update(posts, ro) {
+      big.textContent = String(posts.length);
+      const mine = sessionStorage.getItem(mineKey + ':' + (ctx.live ? ctx.live.run : ''));
+      btn.disabled = !!mine || ro;
+      if (mine) btn.textContent = '눌렀어요 ✓';
+      names.replaceChildren(...(ctx.isHost() ? posts.map((p) => el('span', { class: 'pill plain', text: p.name })) : []));
+    },
+  };
+}
+
+function postEl(p, kind, ctx) {
+  const n = el('div', { class: 'post' + (kind === 'upload' ? ' img' : '') });
+  if (kind === 'upload') {
+    const img = el('img', { src: p.img, alt: `${p.name}의 그림`, loading: 'lazy' });
+    n.append(img, el('div', { class: 'cap' }, el('div', { class: 'who', text: p.name })));
+    n.addEventListener('click', (e) => {
+      if (e.target.closest('button')) return;
+      showPost(p);
+    });
+  } else {
+    n.appendChild(el('div', { class: 'who', text: p.name }));
+    if (p.title) n.appendChild(el('div', { class: 'txt ttl', text: p.title }));
+    if (p.body) n.appendChild(el('div', { class: 'txt', text: p.body }));
+    if (p.link && /^https?:\/\//i.test(p.link)) n.appendChild(el('a', { class: 'lnk', href: p.link, target: '_blank', rel: 'noopener nofollow', text: p.link }));
+  }
+  if (ctx.isHost()) {
+    const del = el('button', { class: 'del', type: 'button', text: '삭제', title: '삭제' });
+    del.addEventListener('click', async () => {
+      if (!confirm('이 글을 삭제할까요?')) return;
+      try {
+        await ctx.live.deletePost(p.id);
+        toast('삭제했습니다');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
+    const spot = el('button', { class: 'spot', type: 'button', text: '크게', title: '모든 화면에 크게 띄우기' });
+    spot.addEventListener('click', () => ctx.spotlight(p));
+    n.append(spot, del);
+  }
+  return n;
+}
+
+export function showPost(p, { onClose, hostClose } = {}) {
+  const back = el('div', { class: 'spotlight', role: 'dialog', 'aria-label': `${p.name}의 글` });
+  const card = el('div', { class: 'spotlight-card' });
+  const x = el('button', { class: 'icon-btn x', type: 'button', 'aria-label': '닫기', text: '✕' });
+  if (p.img) card.appendChild(el('img', { src: p.img, alt: '' }));
+  card.appendChild(el('div', { class: 'who', text: p.name }));
+  if (p.title) card.appendChild(el('div', { class: 'txt', style: 'font-weight:700', text: p.title }));
+  if (p.body) card.appendChild(el('div', { class: 'txt', text: p.body }));
+  if (p.link && /^https?:\/\//i.test(p.link)) card.appendChild(el('a', { href: p.link, target: '_blank', rel: 'noopener nofollow', text: p.link }));
+  if (p.img && p.body) card.appendChild(el('div', { style: 'margin-top:12px' }, copyBtn(p.body, '프롬프트 복사')));
+  card.appendChild(x);
+  back.appendChild(card);
+  const close = () => {
+    back.remove();
+    onClose && onClose();
+  };
+  x.addEventListener('click', hostClose || close);
+  back.addEventListener('click', (e) => e.target === back && (hostClose || close)());
+  document.body.appendChild(back);
+  return { close: () => back.remove(), el: back };
+}
+
+const RENDERERS = { md: mdBlock, card: renderCard, prompt, callout, steps: stepsBlock, compare, tabs, toggle: tabs, reveal, quiz, flip, slider, builder, embed, html: embed, image, video, qr, note, answer: liveBlock, board: liveBlock, upload: liveBlock, check: liveBlock };
+export const LIVE_TYPES = new Set(['answer', 'board', 'upload', 'check']);
+export const BLOCK_TYPES = Object.keys(RENDERERS);
+
+export function renderBlock(b, ctx) {
+  const f = RENDERERS[b.type];
+  if (!f) return el('div', { class: 'blk callout warn' }, el('div', { class: 'md', text: `알 수 없는 블록: ${b.type}` }));
+  try {
+    return f(b, ctx);
+  } catch (e) {
+    console.error(e);
+    return el('div', { class: 'blk callout warn' }, el('div', { class: 'md', text: `블록을 그리지 못했습니다(${b.type}): ${e.message}` }));
+  }
+}
