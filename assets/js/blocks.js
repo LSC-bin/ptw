@@ -1048,6 +1048,102 @@ function words(b, ctx) {
     );
   });
 }
+// ── 질문함 + 공감 ──────────────────────────────────
+//   ::: questions 궁금한 점을 남겨 주세요 {id=qna}
+// 질문은 이 블록 id 로, 공감은 `<id>~v`, 진행자의 '답변함' 표시는 `<id>~a` 로 저장합니다(모두 answer 종류).
+function questions(b, ctx) {
+  const vId = b.id + '~v';
+  const aId = b.id + '~a';
+  let built = false;
+  let input, nameIn, sendBtn, listBox, last = 0;
+  const voteKey2 = (qid) => `ptw2_qv:${ctx.slug}:${ctx.live ? ctx.live.run : ''}:${qid}`;
+  return liveShell(b, ctx, '질문함', ({ body, count, posts, ro, live }) => {
+    if (!built) {
+      built = true;
+      input = el('textarea', { maxlength: 300, placeholder: '궁금한 점을 적어 주세요', 'aria-label': '질문', style: 'min-height:64px' });
+      nameIn = el('input', { type: 'text', maxlength: 40, placeholder: '이름 (비우면 익명)', 'aria-label': '이름', style: 'max-width:220px' });
+      sendBtn = el('button', { class: 'btn primary', type: 'submit', text: '질문 올리기' });
+      const form = el('form', { class: 'qna-form' }, input, el('div', { class: 'acts' }, nameIn, el('span', { style: 'flex:1' }), sendBtn));
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const q = input.value.trim();
+        if (!q) return toast('질문을 적어 주세요', true);
+        if (Date.now() - last < 8000) return toast('잠시 후 다시 올려 주세요', true);
+        try {
+          sendBtn.disabled = true;
+          await ctx.live.addPost({ block: b.id, kind: 'answer', name: nameIn.value.trim() || '익명', body: q });
+          last = Date.now();
+          if (input.value.trim() === q) input.value = '';
+          toast('질문을 올렸습니다');
+        } catch (err) {
+          toast(err.message, true);
+        } finally {
+          sendBtn.disabled = false;
+        }
+      });
+      listBox = el('div', { class: 'qna-list' });
+      body.replaceChildren(...[b.body.trim() ? md(b.body) : null, form, listBox].filter(Boolean));
+      body._form = form;
+    }
+    body._form.hidden = ro || !live;
+    const votes = {};
+    (live ? live.postsFor(vId) : []).forEach((v) => (votes[v.body] = (votes[v.body] || 0) + 1));
+    const answered = {};
+    (live ? live.postsFor(aId) : []).forEach((a) => (answered[a.body] = a.id));
+    const qs = posts
+      .map((p) => ({ p, n: votes[String(p.id)] || 0, done: !!answered[String(p.id)] }))
+      .sort((x, y) => x.done - y.done || y.n - x.n || x.p.id - y.p.id);
+    count.textContent = posts.length ? `질문 ${posts.length}개` : '';
+    if (!qs.length) return listBox.replaceChildren(el('div', { class: 'live-empty', text: '아직 질문이 없습니다. 첫 질문을 남겨 주세요!' }));
+    listBox.replaceChildren(
+      ...qs.map(({ p, n, done }) => {
+        const mine = localStorage.getItem(voteKey2(p.id));
+        const vote = el('button', { class: 'qna-vote' + (mine ? ' on' : ''), type: 'button', 'aria-pressed': String(!!mine), title: mine ? '공감했어요' : '나도 궁금해요', disabled: !!mine || ro || !live || done }, el('span', { text: '👍' }), el('b', { text: String(n) }));
+        vote.addEventListener('click', async () => {
+          if (localStorage.getItem(voteKey2(p.id))) return;
+          try {
+            vote.disabled = true;
+            await live.addPost({ block: vId, kind: 'answer', name: '익명', body: String(p.id) });
+            localStorage.setItem(voteKey2(p.id), '1');
+          } catch (e) {
+            toast(e.message, true);
+            vote.disabled = false;
+          } finally {
+            live.emit('posts', {});
+          }
+        });
+        const row = el('div', { class: 'qna-q' + (done ? ' done' : '') }, vote, el('div', { class: 'qt' }, el('div', { class: 'txt', text: p.body }), el('div', { class: 'who', text: (done ? '✓ 답변함 · ' : '') + p.name })));
+        if (ctx.isHost()) {
+          const acts = el('div', { class: 'qa' });
+          const spot = el('button', { class: 'btn ghost sm', type: 'button', text: '크게' });
+          spot.addEventListener('click', () => ctx.spotlight({ ...p, title: '질문' }));
+          const mark = el('button', { class: 'btn ghost sm', type: 'button', text: done ? '되돌리기' : '답변함' });
+          mark.addEventListener('click', async () => {
+            try {
+              if (done) await live.deletePost(answered[String(p.id)]);
+              else await live.addPost({ block: aId, kind: 'answer', name: '진행자', body: String(p.id) });
+            } catch (e) {
+              toast(e.message, true);
+            }
+          });
+          const del = el('button', { class: 'btn ghost sm', type: 'button', text: '삭제' });
+          del.addEventListener('click', async () => {
+            if (!(await ask('이 질문을 삭제할까요?', { ok: '삭제', danger: true }))) return;
+            try {
+              await live.deletePost(p.id);
+            } catch (e) {
+              toast(e.message, true);
+            }
+          });
+          acts.append(spot, mark, del);
+          row.appendChild(acts);
+        }
+        return row;
+      })
+    );
+  });
+}
+
 function hashStr(s) {
   let h = 0;
   for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
@@ -1081,8 +1177,8 @@ function download(b, ctx) {
   return wrap(b, titleEl(b), list);
 }
 
-const RENDERERS = { md: mdBlock, card: renderCard, prompt, callout, steps: stepsBlock, compare, tabs, toggle: tabs, reveal, quiz, flip, slider, builder, embed, html: embed, image, video, qr, note, answer: liveBlock, board: liveBlock, upload: liveBlock, check: liveBlock, file: liveBlock, download, poll, words };
-export const LIVE_TYPES = new Set(['answer', 'board', 'upload', 'check', 'file', 'poll', 'words']);
+const RENDERERS = { md: mdBlock, card: renderCard, prompt, callout, steps: stepsBlock, compare, tabs, toggle: tabs, reveal, quiz, flip, slider, builder, embed, html: embed, image, video, qr, note, answer: liveBlock, board: liveBlock, upload: liveBlock, check: liveBlock, file: liveBlock, download, poll, words, questions };
+export const LIVE_TYPES = new Set(['answer', 'board', 'upload', 'check', 'file', 'poll', 'words', 'questions']);
 export const BLOCK_TYPES = Object.keys(RENDERERS);
 
 export function renderBlock(b, ctx) {

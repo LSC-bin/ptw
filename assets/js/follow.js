@@ -95,9 +95,10 @@ function restBroadcast(topic, event, payload, keepalive) {
 }
 
 export class Follow {
-  constructor({ slug, onStep, onPause, onCount, onKick }) {
+  constructor({ slug, onStep, onPause, onCount, onKick, onRemote }) {
     this.slug = slug;
     this.onKick = onKick;
+    this.onRemote = onRemote;
     this.onStep = onStep;
     this.onPause = onPause;
     this.onCount = onCount;
@@ -133,6 +134,7 @@ export class Follow {
     this.stop();
     this.role = role;
     if (role === 'host') this.startHost();
+    else if (role === 'remote') this.startRemote();
     else this.startReporter();
   }
   stop() {
@@ -209,6 +211,8 @@ export class Follow {
       else this.reports.set(d.id, { step: d.step || '', name: d.name || '', at: Date.now() });
       this.countChanged();
     });
+    // 휴대폰 리모컨이 보낸 '이 단계로' 명령
+    this.hch.on('remote', (d) => d && d.step && this.onRemote && this.onRemote(d.step));
     this.hch.connect();
     this.listen(window, 'scroll', () => this.sendView(false), { passive: true });
     this.listen(document, 'pointerdown', (e) => {
@@ -226,6 +230,28 @@ export class Follow {
         if (changed) this.countChanged();
       }, 10000)
     );
+  }
+  // ── 휴대폰 리모컨: 연수생 위치만 받고, 단계 명령은 진행자 전용 채널로 보냄 ──
+  startRemote() {
+    this.hch = new RealtimeChannel(this.hostTopic);
+    this.hch.on('pos', (d) => {
+      if (!d || !d.id) return;
+      if (d.gone) this.reports.delete(d.id);
+      else this.reports.set(d.id, { step: d.step || '', name: d.name || '', at: Date.now() });
+      this.countChanged();
+    });
+    this.hch.connect();
+    this.timers.push(
+      setInterval(() => {
+        const now = Date.now();
+        let changed = false;
+        for (const [id, r] of this.reports) if (now - r.at > EXPIRE) changed = this.reports.delete(id) || changed;
+        if (changed) this.countChanged();
+      }, 10000)
+    );
+  }
+  remoteStep(stepId) {
+    restBroadcast(this.hostTopic, 'remote', { step: stepId });
   }
   countChanged() {
     this.onCount && this.onCount(this.viewers(), this.people());

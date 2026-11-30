@@ -15,8 +15,8 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LESSONS = os.path.join(ROOT, 'lessons')
-BLOCKS = {'md', 'card', 'prompt', 'callout', 'steps', 'compare', 'tabs', 'toggle', 'reveal', 'quiz', 'flip', 'slider', 'builder', 'embed', 'html', 'image', 'video', 'qr', 'note', 'answer', 'board', 'upload', 'check', 'file', 'download', 'poll', 'words'}
-LIVE = {'answer', 'board', 'upload', 'check', 'file', 'poll', 'words'}
+BLOCKS = {'md', 'card', 'prompt', 'callout', 'steps', 'compare', 'tabs', 'toggle', 'reveal', 'quiz', 'flip', 'slider', 'builder', 'embed', 'html', 'image', 'video', 'qr', 'note', 'answer', 'board', 'upload', 'check', 'file', 'download', 'poll', 'words', 'questions'}
+LIVE = {'answer', 'board', 'upload', 'check', 'file', 'poll', 'words', 'questions'}
 FENCE = re.compile(r'^\s*(`{3,}|~{3,})')
 ATTR = re.compile(r'([\w-]+)(?:=(?:"([^"]*)"|\'([^\']*)\'|(\S+)))?')
 
