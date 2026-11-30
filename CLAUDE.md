@@ -6,7 +6,7 @@
 
 ```
 index.html            첫 화면(강의 이름 입력, 공개 강의 목록, 최근 본 강의, 즐겨찾기, 검색)
-lesson.html           수업 페이지 (?l=<slug> 또는 ?c=<강의코드>, &present 발표 모드, &local 로컬 시험 모드)
+lesson.html           수업 페이지 (?l=<slug> 또는 ?c=<강의코드>, &present 발표 모드, &remote 휴대폰 리모컨, &local 로컬 시험 모드)
 assets/js/
   parse.js            lesson.md 파서
   blocks.js           블록 렌더러(카드·체험·참여)
@@ -26,12 +26,13 @@ tools/check.py        수업 파일 점검 + index.json 생성
 tools/migrate.py      예전 Supabase 강의 → 파일 변환(이미 실행함)
 legacy/index.html     예전 Vue 앱(보관용, 고치지 않음)
 sw.js                 오프라인 캐시
+.github/workflows/check.yml  PR·배포 때 수업 파일 점검, index.json 최신 여부, JS 문법, 체험 HTML 외부 스크립트 금지
 ```
 
 ## 수업을 만들거나 고칠 때
 
 1. 형식은 `docs/lesson-format.md` 를 따릅니다. 새 블록 문법을 지어내지 않습니다.
-2. 참여 블록(`answer`, `upload`, `board`, `check`, `file`, `poll`, `words`)에는 반드시 `id=` 를 붙입니다.
+2. 참여 블록(`answer`, `upload`, `board`, `check`, `file`, `poll`, `words`, `questions`)에는 반드시 `id=` 를 붙입니다.
 3. 단계마다 `min=` 으로 시간을 적고, 진행 안내는 `::: note` 에 넣습니다(진행자만 보임).
 4. 체험(HTML)은 `lessons/<slug>/exp/*.html` 한 파일로 만들고 `::: embed {src=exp/파일.html}` 로 넣습니다. 외부 라이브러리 없이 동작하게 만듭니다.
 5. 다른 사람의 글·그림·로고를 그대로 옮기지 않습니다. 학생 개인정보가 들어간 예시는 쓰지 않습니다.
@@ -60,6 +61,7 @@ sw.js                 오프라인 캐시
   - 연수생은 [따라가기]가 켜졌을 때만 웹소켓(채널 `ptw-<slug>`)에 연결합니다.
   - 진행 현황: 연수생은 지금 보는 단계를 연결 없이(REST) 진행자 전용 채널 `ptw-<slug>-h` 로만 보냅니다(단계가 바뀔 때 + 30초마다). 서로의 위치를 모두에게 알리는 presence 는 쓰지 않습니다.
   - 이 구조를 바꿔 커서·presence·짧은 간격을 다시 넣지 않습니다.
+- 휴대폰 리모컨(`&remote`): 진행자 로그인 후 단계·타이머·공지·잠금·도움 요청을 다룹니다. 단계 명령은 진행자 전용 채널(REST)로 보내고, 발표 화면(노트북의 진행자 페이지)이 받아 그 단계로 이동합니다. DB 의 `step` 이 다른 기기에서 바뀌어도 따라갑니다.
 - 공개 채널이라 스크롤·클릭 신호는 누구나 보낼 수 있습니다(잠금·공지 같은 상태는 DB 권한으로 보호). 연수생이 직접 스크롤하면 따라가기가 잠시 꺼집니다.
 
 ## 하지 않는 것

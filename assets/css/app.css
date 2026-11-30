@@ -648,6 +648,46 @@ select:hover { border-color: var(--ink-faint); }
 .pill-btn { cursor: pointer; font-family: inherit; }
 .pill-btn:hover { border-color: var(--primary); color: var(--primary); }
 
+/* ── 질문함 ──────────────────────────────────── */
+.qna-form { display: grid; gap: 8px; margin-bottom: 14px; }
+.qna-form .acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.qna-list { display: grid; gap: 8px; }
+.qna-q { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border-radius: var(--r-md); background: var(--canvas-soft); animation: rise 0.3s ease both; }
+.qna-q.done { opacity: 0.6; }
+.qna-q .qt { flex: 1; min-width: 0; }
+.qna-q .txt { white-space: pre-wrap; font-size: 15px; }
+.qna-q .who { font-size: 12px; color: var(--ink-muted); margin-top: 2px; }
+.qna-q .qa { display: flex; gap: 2px; flex-wrap: wrap; justify-content: flex-end; }
+.qna-vote { flex: none; display: grid; justify-items: center; gap: 0; min-width: 48px; padding: 6px 4px; border-radius: var(--r-md); border: 1px solid var(--hairline); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
+.qna-vote span { font-size: 15px; line-height: 1.2; }
+.qna-vote b { font-size: 14px; font-variant-numeric: tabular-nums; }
+.qna-vote:hover:not(:disabled) { border-color: var(--primary); }
+.qna-vote.on { border-color: var(--primary); color: var(--primary); background: var(--tint-blue); }
+.qna-vote:disabled { cursor: default; }
+
+/* ── 휴대폰 리모컨 ───────────────────────────── */
+:root[data-remote] body { background: var(--canvas-soft); }
+.rm { max-width: 520px; padding-top: 16px; padding-bottom: 40px; display: grid; gap: 12px; }
+.rm-login { display: grid; gap: 12px; padding: 32px 4px; }
+.rm-login h1 { font-size: 32px; letter-spacing: -1px; }
+.rm-head { display: flex; align-items: center; gap: 8px; }
+.rm-head > div { flex: 1; min-width: 0; }
+.rm-head b { display: block; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rm-card { background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-lg); padding: 14px; display: grid; gap: 10px; }
+.rm-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.rm-row > * { flex: 1; }
+.rm-big { min-height: 56px; border-radius: var(--r-lg); border: 1px solid var(--hairline); background: var(--surface); color: var(--ink); font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; touch-action: manipulation; }
+.rm-big:active { transform: scale(0.97); }
+.rm-big.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+.rm-big.sm { min-height: 46px; font-size: 15px; }
+.rm-big.ghost { background: transparent; }
+.rm-big.on { background: var(--ink); color: var(--canvas); border-color: var(--ink); }
+.rm-step .rm-num { font-size: 13px; color: var(--ink-muted); font-weight: 600; }
+.rm-step .rm-title { font-size: 22px; font-weight: 700; letter-spacing: -0.4px; line-height: 1.25; }
+.rm-select { min-height: 46px; font-size: 15px; }
+.rm-timer b { font-size: 40px; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+.rm-timer.warn b { color: var(--bad); }
+
 /* ── 반응형 ─────────────────────────────────── */
 @media (max-width: 760px) {
   .hide-sm { display: none !important; }

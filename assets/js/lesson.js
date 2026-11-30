@@ -64,6 +64,11 @@ async function boot() {
       else if (!fromView) go(i, { scroll: true, noPush: true });
     },
     onKick: () => S.live.refreshState(),
+    // 휴대폰 리모컨에서 단계를 넘기면 발표 화면(이 페이지)도 그 단계로
+    onRemote: (stepId) => {
+      const i = S.lesson.steps.findIndex((s) => s.id === stepId);
+      if (i >= 0 && !S.remote) go(i, { scroll: true, noPush: true });
+    },
     onPause: () => {
       S.followOn = false;
       renderTop();
@@ -74,10 +79,14 @@ async function boot() {
       S.people = people;
       const v = document.querySelector('.hostbar .viewers');
       if (v) v.textContent = `${n}명`;
-      const box = document.querySelector('.host-panel .progress-box');
+      const box = document.querySelector('.host-panel .progress-box, .rm-progress');
       if (box) box.replaceChildren(...progressRows());
+      const rv = document.querySelector('.rm-viewers');
+      if (rv) rv.textContent = `접속 ${n}명`;
     },
   });
+  S.remote = params.has('remote');
+  if (S.remote) return bootRemote();
 
   root.dataset.mode = params.has('present') ? 'slide' : prefs.get('mode', 'scroll');
   if (params.has('present')) root.dataset.present = '';
@@ -628,7 +637,16 @@ function setupKeys() {
 // ── 실시간 상태 반영 ─────────────────────────────────
 let lastUnlocked = '';
 let lastEnded = null;
+let lastStateStep = null;
 function onState(st) {
+  if (isHost() && st && st.step && st.step !== lastStateStep) {
+    const fromElsewhere = lastStateStep !== null && st.step !== S.lesson.steps[S.cur]?.id;
+    lastStateStep = st.step;
+    if (fromElsewhere) {
+      const i = S.lesson.steps.findIndex((s) => s.id === st.step);
+      if (i >= 0) go(i, { scroll: true, noPush: true });
+    }
+  }
   const unl = JSON.stringify((st && st.unlocked) || []);
   const ended = !!(st && st.ended);
   if (unl !== lastUnlocked || ended !== lastEnded) {
@@ -658,6 +676,7 @@ function onState(st) {
 // 진행자가 [따라가기]를 켰을 때만 커서·스크롤을 주고받습니다.
 function syncFollow() {
   const st = state();
+  if (S.remote) return isHost() && S.live.status === 'ok' ? S.follow.start('remote') : S.follow.stop();
   const active = !!(st && !st.ended && S.live.status === 'ok');
   if (!active) return S.follow.stop();
   if (!isHost()) S.follow.setPresence({ step: S.lesson.steps[S.cur]?.id || '', name: prefs.get('name', '') });
@@ -1052,6 +1071,8 @@ function fillHostPanel(p) {
   csv.addEventListener('click', exportCsv);
   const qr = el('button', { class: 'btn util sm', type: 'button', text: '입장 QR' });
   qr.addEventListener('click', showQr);
+  const remoteQr = el('button', { class: 'btn util sm', type: 'button', text: '📱 휴대폰 리모컨' });
+  remoteQr.addEventListener('click', showRemoteQr);
 
   p.replaceChildren(
     head,
@@ -1061,7 +1082,7 @@ function fillHostPanel(p) {
     sec('공지', notice, el('div', { class: 'row', style: 'margin-top:6px' }, nOn, nOff)),
     sec('활동 타이머', tLabel, el('div', { class: 'row', style: 'margin-top:6px' }, ...presets), el('div', { class: 'row' }, tMin, tGo, tPause, tPlus, tStop), clockNote),
     checks.length ? sec('다 했어요 현황', ...checks) : null,
-    sec('회차 · 기록', el('div', { class: 'row' }, spotOff, qr), el('div', { class: 'row' }, run, end, csv), el('p', { class: 'small muted', text: `현재 회차: ${S.live.run} · 참여 글 ${S.live.posts.size}개` })),
+    sec('회차 · 기록', el('div', { class: 'row' }, spotOff, qr, remoteQr), el('div', { class: 'row' }, run, end, csv), el('p', { class: 'small muted', text: `현재 회차: ${S.live.run} · 참여 글 ${S.live.posts.size}개` })),
     sec(
       '정리',
       el('div', { class: 'row' }, resetState),
@@ -1112,3 +1133,162 @@ async function exportCsv() {
     toast(e.message, true);
   }
 }
+
+// ── 휴대폰 리모컨 (lesson.html?l=<slug>&remote) ─────────────────
+// 진행자가 휴대폰으로 단계 넘기기·타이머·공지·잠금·도움 요청을 다룹니다. 발표 화면(노트북)은 진행자 전용 채널로 단계를 따라옵니다.
+function showRemoteQr() {
+  const url = `${location.origin}${location.pathname}?l=${S.slug}&remote${params.has('local') ? '&local' : ''}`;
+  const close = el('button', { class: 'btn', type: 'button', text: '닫기' });
+  const m = modal(
+    '휴대폰 리모컨',
+    el('div', { class: 'qr-box', style: 'flex-direction:column;align-items:flex-start' }, el('p', { class: 'small muted', style: 'margin:0', text: '휴대폰 카메라로 찍어 열고, 같은 관리자 비밀번호로 로그인하세요. 이 화면(노트북)은 열어 둔 채 발표 화면으로 쓰면 됩니다.' }), qrSvg(url, 6), el('div', { class: 'url', text: url }), el('div', {}, copyBtnLocal(url)))
+  , [close]);
+  m.querySelector('.qr svg')?.setAttribute('style', 'width:240px;height:240px');
+  close.addEventListener('click', () => m.remove());
+}
+function copyBtnLocal(text) {
+  const b = el('button', { class: 'btn util sm', type: 'button', text: '주소 복사' });
+  b.addEventListener('click', () => copyText(text, b));
+  return b;
+}
+
+function bootRemote() {
+  document.title = `리모컨 · ${S.lesson.meta.title || S.slug}`;
+  root.dataset.remote = '';
+  S.live.on('state', updateRemote);
+  S.live.on('clock', updateRemote);
+  S.live.on('posts', updateRemote);
+  S.live.on('status', updateRemote);
+  S.live.on('host', () => {
+    renderRemote();
+    syncFollow();
+  });
+  renderRemote();
+  S.live.start();
+  setInterval(updateRemoteTimer, 500);
+}
+
+function renderRemote() {
+  if (!isHost()) {
+    const pw = el('input', { type: 'password', placeholder: '관리자 비밀번호', autocomplete: 'current-password' });
+    const ok = el('button', { class: 'btn primary block', type: 'submit', text: '로그인' });
+    const form = el('form', { class: 'rm-login' }, el('h1', { text: '📱 리모컨' }), el('p', { class: 'muted', text: S.lesson.meta.title || S.slug }), pw, ok);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        ok.disabled = true;
+        await S.live.login(pw.value);
+      } catch (err) {
+        toast(err.message, true);
+        ok.disabled = false;
+      }
+    });
+    app.replaceChildren(el('main', { class: 'rm wrap' }, form));
+    setTimeout(() => pw.focus(), 50);
+    return;
+  }
+  const big = (text, cls, fn) => {
+    const b = el('button', { class: `rm-big ${cls || ''}`, type: 'button', text });
+    b.addEventListener('click', fn);
+    return b;
+  };
+  const stepIdx = () => Math.max(0, S.lesson.steps.findIndex((s) => s.id === (state() || {}).step));
+  const goStep = (i) => {
+    const step = S.lesson.steps[i];
+    if (!step) return;
+    S.follow.remoteStep(step.id);
+    hostSet({ step: step.id });
+  };
+  const sel = el('select', { class: 'rm-select', 'aria-label': '단계 고르기' }, S.lesson.steps.map((s, i) => el('option', { value: String(i), text: `${i + 1}. ${s.title}` })));
+  sel.addEventListener('change', () => goStep(+sel.value));
+  const notice = el('input', { type: 'text', maxlength: 300, placeholder: '모든 화면에 띄울 공지' });
+  const nOn = el('button', { class: 'btn util', type: 'button', text: '띄우기' });
+  const nOff = el('button', { class: 'btn ghost', type: 'button', text: '내리기' });
+  nOn.addEventListener('click', () => notice.value.trim() && hostSet({ notice: notice.value.trim() }));
+  nOff.addEventListener('click', () => ((notice.value = ''), hostSet({ notice: '' })));
+  const card = (title, ...kids) => el('section', { class: 'rm-card' }, el('div', { class: 'eyebrow', text: title }), ...kids);
+  const tPresets = el('div', { class: 'rm-row' }, ...[1, 3, 5, 10].map((m) => big(`${m}분`, 'sm', () => setTimer(m * 60, ''))));
+  const tStepBtn = big('이 단계 시간으로', 'sm', () => {
+    const s = S.lesson.steps[stepIdx()];
+    if (s && s.min) setTimer(s.min * 60, s.title);
+    else toast('이 단계에는 계획 시간이 없습니다', true);
+  });
+  const tPause = big('일시정지', 'sm', () => {
+    const t = state() && state().timer;
+    if (t && t.paused != null) resumeTimer();
+    else pauseTimer();
+  });
+  const tPlus = big('+1분', 'sm', addMinute);
+  const tOff = big('끄기', 'sm ghost', () => setTimer(0));
+  app.replaceChildren(
+    el(
+      'main',
+      { class: 'rm wrap' },
+      el('header', { class: 'rm-head' }, el('div', {}, el('div', { class: 'eyebrow', text: '📱 리모컨' }), el('b', { text: S.lesson.meta.short || S.lesson.meta.title || S.slug })), el('span', { class: 'rm-status pill plain' }), el('span', { class: 'rm-viewers pill plain', text: `접속 ${S.viewers || 0}명` })),
+      card('지금 단계', el('div', { class: 'rm-step' }), el('div', { class: 'rm-row' }, big('◀ 이전', '', () => goStep(stepIdx() - 1)), big('다음 ▶', 'primary', () => goStep(stepIdx() + 1))), sel, el('div', { class: 'rm-row' }, big('', 'rm-follow sm', () => hostSet({ follow: !(state() || {}).follow, step: (state() || {}).step || S.lesson.steps[0].id })))),
+      card('활동 타이머', el('div', { class: 'rm-timer' }), tPresets, el('div', { class: 'rm-row' }, tStepBtn, tPause, tPlus, tOff)),
+      card('도움 요청', el('div', { class: 'rm-help' })),
+      card('공지', notice, el('div', { class: 'rm-row' }, nOn, nOff)),
+      card('단계 잠금', el('div', { class: 'rm-locks' })),
+      card('연수생 위치', el('div', { class: 'rm-progress' }, ...progressRows())),
+      el('p', { class: 'small muted', style: 'text-align:center', html: `발표 화면은 노트북에서 <b>같은 수업을 진행자로 로그인</b>해 열어 두세요.` })
+    )
+  );
+  S.rm = { sel, tPause, notice };
+  updateRemote();
+}
+
+function updateRemote() {
+  if (!S.remote || !isHost() || !document.querySelector('.rm-step')) return;
+  const st = state() || {};
+  const i = Math.max(0, S.lesson.steps.findIndex((s) => s.id === st.step));
+  const step = S.lesson.steps[i];
+  document.querySelector('.rm-step').replaceChildren(el('div', { class: 'rm-num', text: `${i + 1} / ${S.lesson.steps.length}` }), el('div', { class: 'rm-title', text: step ? step.title : '' }), step && step.min ? el('div', { class: 'small muted', text: `계획 ${step.min}분` }) : null);
+  S.rm.sel.value = String(i);
+  const f = document.querySelector('.rm-follow');
+  f.textContent = st.follow ? '따라가기 켬 ●' : '따라가기 끔';
+  f.classList.toggle('on', !!st.follow);
+  document.querySelector('.rm-status').textContent = S.live.status === 'ok' ? (st.ended ? '복습 모드' : `회차 ${S.live.run}`) : S.live.status === 'missing' ? 'DB 준비 안 됨' : '연결 끊김';
+  const t = st.timer;
+  S.rm.tPause.textContent = t && t.paused != null ? '다시 시작' : '일시정지';
+  const helps = S.live.postsFor('_help');
+  document.querySelector('.rm-help').replaceChildren(
+    ...(helps.length
+      ? helps.map((h) => {
+          const done = el('button', { class: 'btn util sm', type: 'button', text: '해결' });
+          done.addEventListener('click', () => S.live.deletePost(h.id).catch((e) => toast(e.message, true)));
+          return el('div', { class: 'help-row' }, el('span', {}, el('b', { text: h.name }), ` · ${h.title}`, h.body ? el('div', { class: 'small', text: h.body }) : null), done);
+        })
+      : [el('p', { class: 'small muted', style: 'margin:0', text: '도움 요청이 없습니다.' })])
+  );
+  const unlocked = new Set(st.unlocked || []);
+  const locks = S.lesson.steps.filter((s) => s.lock);
+  document.querySelector('.rm-locks').replaceChildren(
+    ...(locks.length
+      ? locks.map((s) => {
+          const on = unlocked.has(s.id);
+          const b = el('button', { class: 'btn util' + (on ? ' on' : ''), type: 'button', text: on ? '열림' : '잠김' });
+          b.addEventListener('click', () => {
+            const next = new Set(unlocked);
+            on ? next.delete(s.id) : next.add(s.id);
+            hostSet({ unlocked: [...next] });
+          });
+          return el('div', { class: 'lock-row' }, el('span', { text: `${S.lesson.steps.indexOf(s) + 1}. ${s.title}` }), b);
+        })
+      : [el('p', { class: 'small muted', style: 'margin:0', text: '잠금 단계가 없습니다.' })])
+  );
+  updateRemoteTimer();
+  syncFollow();
+  document.querySelector('.rm-progress')?.replaceChildren(...progressRows());
+}
+
+function updateRemoteTimer() {
+  const box = document.querySelector('.rm-timer');
+  if (!box) return;
+  const t = (state() || {}).timer;
+  if (!t || !t.end) return box.replaceChildren(el('span', { class: 'muted', text: '꺼짐' }));
+  const left = timerLeft(t);
+  box.replaceChildren(el('b', { text: left > 0 || t.paused != null ? fmtSec(left) : '시간 종료' }), el('span', { class: 'small muted', text: ` ${t.paused != null ? '⏸ ' : ''}${t.label || ''}` }));
+  box.classList.toggle('warn', t.paused == null && left <= 10);
+}
+
