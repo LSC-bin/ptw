@@ -326,9 +326,11 @@ main.content { min-width: 0; padding-bottom: 120px; }
 .steps-list > li { counter-increment: st; position: relative; padding: 14px 16px 14px 56px; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-lg); margin: 0; }
 .steps-list > li::before { content: counter(st); position: absolute; left: 14px; top: 13px; width: 28px; height: 28px; border-radius: 50%; background: var(--ink); color: var(--canvas); display: grid; place-items: center; font-weight: 700; font-size: 14px; }
 .steps-list > li > :last-child { margin-bottom: 0; }
-.steps-list li.done { opacity: 0.6; }
 .steps-list li.done::before { content: '✓'; background: var(--a-green); color: #fff; }
-.steps-list li .tick { position: absolute; right: 12px; top: 12px; }
+.steps-list li .tick { position: absolute; right: 14px; top: 50%; margin-top: -14px; }
+.steps-list > li:has(.tick) { padding-right: 60px; cursor: pointer; }
+.steps-list li.done { opacity: 1; background: var(--ok-tint); border-color: color-mix(in srgb, var(--ok) 35%, var(--hairline)); }
+.steps-list li.done > :not(.tick) { color: var(--ink-muted); }
 
 /* 비교 */
 .compare { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
@@ -501,7 +503,7 @@ body.has-host .fab { bottom: 84px; }
 .modal { background: var(--surface); border-radius: var(--r-xl); box-shadow: var(--shadow-2); width: min(440px, 100%); padding: var(--sp-5); max-height: 90vh; overflow: auto; }
 .modal h3 { font-size: 20px; margin-bottom: 12px; }
 .modal .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
-.menu { position: absolute; right: 8px; top: calc(var(--top-h) - 4px); z-index: 50; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-lg); box-shadow: var(--shadow-2); padding: 12px; width: 260px; }
+.menu { position: fixed; right: 8px; top: calc(var(--top-h) + 4px); z-index: 50; max-height: calc(100vh - var(--top-h) - 16px); overflow: auto; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-lg); box-shadow: var(--shadow-2); padding: 12px; width: 260px; }
 .menu .mrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 2px; font-size: 14px; }
 .menu hr { margin: 8px 0; }
 .menu a.mlink, .menu button.mlink { display: block; width: 100%; text-align: left; font: inherit; font-size: 14px; padding: 7px 6px; border-radius: var(--r-sm); background: none; border: 0; color: var(--ink); cursor: pointer; }
@@ -687,6 +689,25 @@ select:hover { border-color: var(--ink-faint); }
 .rm-select { min-height: 46px; font-size: 15px; }
 .rm-timer b { font-size: 40px; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
 .rm-timer.warn b { color: var(--bad); }
+
+/* ── 체크박스 ─────────────────────────────── */
+input[type='checkbox'] {
+  appearance: none; -webkit-appearance: none; flex: none;
+  width: 28px; height: 28px; margin: 0; border-radius: 8px;
+  border: 2px solid var(--input-line); background: var(--surface);
+  display: inline-grid; place-content: center; cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+}
+input[type='checkbox']::after {
+  content: ''; width: 8px; height: 14px; margin-top: -3px;
+  border: solid #fff; border-width: 0 3px 3px 0; transform: rotate(45deg) scale(0);
+  transition: transform 0.15s ease;
+}
+input[type='checkbox']:hover { border-color: var(--ok); }
+input[type='checkbox']:checked { background: var(--ok); border-color: var(--ok); }
+input[type='checkbox']:checked::after { transform: rotate(45deg) scale(1); }
+input[type='checkbox']:active { transform: scale(0.92); }
+input[type='checkbox']:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
 /* ── 반응형 ─────────────────────────────────── */
 @media (max-width: 760px) {
