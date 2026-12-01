@@ -194,6 +194,12 @@ function stepsBlock(b, ctx) {
           prefs.setTick(ctx.slug, b.id, i, cb.checked);
         });
         li.appendChild(cb);
+        // 줄 아무 곳이나 눌러도 체크(링크·복사 단추는 제외)
+        li.addEventListener('click', (e) => {
+          if (e.target === cb || e.target.closest('a, button, input, pre, code')) return;
+          cb.checked = !cb.checked;
+          cb.dispatchEvent(new Event('change'));
+        });
       });
     }
   }
