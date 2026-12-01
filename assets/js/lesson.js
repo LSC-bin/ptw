@@ -179,15 +179,6 @@ function heroEl() {
   const total = S.lesson.steps.reduce((a, s) => a + s.min, 0);
   const chips = [m.date, m.place, m.duration || (total ? `${total}분 · ${S.lesson.steps.length}단계` : ''), m.audience, m.prepare].filter(Boolean);
   const hero = el('section', { class: 'hero' }, stickers(7));
-  const ov = el('div', { class: 'overview' });
-  S.lesson.steps.forEach((s, i) => {
-    const a = el('a', { class: 'ov-item', href: '#' + s.id }, el('span', { class: 'num', style: `background:${STEP_COLORS[i % STEP_COLORS.length]}`, text: String(i + 1) }), el('span', {}, s.title, s.min ? el('span', { class: 'min', text: `${s.min}분` }) : null));
-    a.addEventListener('click', (e) => {
-      e.preventDefault();
-      go(i, { scroll: true });
-    });
-    ov.appendChild(a);
-  });
   const start = el('button', { class: 'btn primary', type: 'button', text: '시작하기' });
   start.addEventListener('click', () => go(0, { scroll: true }));
   const present = el('a', { class: 'btn', href: `?l=${S.slug}&present${params.has('local') ? '&local' : ''}${params.has('host') ? '&host' : ''}`, text: '발표 모드로 열기' });
@@ -203,8 +194,8 @@ function heroEl() {
     )
   );
   const intro = el('div', { class: 'wrap intro' });
+  // 단계 목록은 왼쪽 목차(좁은 화면은 ☰)에 있으므로 위쪽 단계 카드 묶음은 두지 않습니다.
   if (S.lesson.intro.length) S.lesson.intro.forEach((b) => intro.appendChild(renderBlock(b, ctxFor(null))));
-  intro.appendChild(ov);
   return el('div', {}, hero, intro);
 }
 
