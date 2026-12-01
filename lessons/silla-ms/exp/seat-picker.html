@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>자리 뽑기</title>
+<style>
+  :root { --ink:#111; --muted:#615d59; --line:#e6e6e6; --soft:#f6f5f4; --blue:#0075de; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, 'Pretendard Variable', system-ui, sans-serif; color: var(--ink); background: #fff; padding: 18px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+  textarea { width: 100%; min-height: 64px; font: inherit; font-size: 14px; padding: 8px; border: 1px solid #ddd; border-radius: 4px; }
+  select, button { font: inherit; font-size: 14px; }
+  button { border: 0; border-radius: 999px; padding: 8px 18px; background: var(--blue); color: #fff; cursor: pointer; }
+  button.ghost { background: var(--soft); color: var(--ink); }
+  .grid { display: grid; gap: 8px; }
+  .seat { aspect-ratio: 3 / 2; border-radius: 10px; border: 1px solid var(--line); display: grid; place-items: center; font-weight: 700; font-size: 15px; background: var(--soft); transition: transform .2s; }
+  .seat.on { background: #fff; box-shadow: 0 4px 18px rgba(0,0,0,.08); }
+  .seat.spin { transform: scale(.94); }
+  .board { text-align: center; font-size: 12px; color: var(--muted); border: 1px dashed var(--line); border-radius: 8px; padding: 6px; margin-bottom: 10px; }
+</style>
+</head>
+<body>
+  <h1>자리 뽑기</h1>
+  <p>이름을 쉼표나 줄바꿈으로 적고 [뽑기]를 누르세요. 이 체험은 AI에게 말로 시켜 만든 예시입니다.</p>
+  <textarea id="names">김하늘, 이바다, 박산, 최들, 정별, 강해, 조달, 윤솔, 장비, 임눈, 한빛, 오름</textarea>
+  <div class="bar">
+    <label>한 줄에 <select id="cols"><option>3</option><option selected>4</option><option>5</option><option>6</option></select> 자리</label>
+    <button id="go" type="button">뽑기</button>
+    <button id="reset" class="ghost" type="button">처음으로</button>
+  </div>
+  <div class="board">칠 판</div>
+  <div id="grid" class="grid"></div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const names = () => $('names').value.split(/[,\n]/).map((s) => s.trim()).filter(Boolean);
+  function draw(list, on) {
+    const g = $('grid');
+    g.style.gridTemplateColumns = `repeat(${$('cols').value}, 1fr)`;
+    g.innerHTML = '';
+    list.forEach((n) => {
+      const d = document.createElement('div');
+      d.className = 'seat' + (on ? ' on' : '');
+      d.textContent = n;
+      g.appendChild(d);
+    });
+  }
+  function shuffle(a) {
+    a = a.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+  $('go').onclick = () => {
+    let k = 0;
+    const t = setInterval(() => {
+      draw(shuffle(names()), false);
+      document.querySelectorAll('.seat').forEach((s) => s.classList.add('spin'));
+      if (++k > 10) {
+        clearInterval(t);
+        draw(shuffle(names()), true);
+      }
+    }, 80);
+  };
+  $('reset').onclick = () => draw(names().map(() => '?'), false);
+  $('cols').onchange = () => draw([...document.querySelectorAll('.seat')].map((s) => s.textContent), true);
+  draw(names().map(() => '?'), false);
+</script>
+</body>
+</html>
