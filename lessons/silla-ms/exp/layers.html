@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HTML · CSS · JavaScript 한 겹씩</title>
+<style>
+  :root { --ink:#111; --muted:#615d59; --line:#e6e6e6; --soft:#f6f5f4; --blue:#0075de; --html:#dd5b00; --css:#0075de; --js:#1aae39; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, 'Pretendard Variable', system-ui, sans-serif; color: var(--ink); background: #fff; padding: 14px; }
+  .steps { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .steps button { font: inherit; font-size: 15px; font-weight: 600; padding: 10px 16px; border-radius: 999px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+  .steps button i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .steps button.on { color: #fff; }
+  .steps button[data-s="1"].on { background: var(--html); border-color: var(--html); }
+  .steps button[data-s="2"].on { background: var(--css); border-color: var(--css); }
+  .steps button[data-s="3"].on { background: var(--js); border-color: var(--js); }
+  .say { font-size: 15px; margin: 0 0 12px; min-height: 22px; }
+  .say b { padding: 1px 8px; border-radius: 999px; color: #fff; font-size: 13px; margin-right: 6px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+  .pane { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; min-height: 300px; }
+  .pane h3 { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); padding: 8px 12px; background: var(--soft); border-bottom: 1px solid var(--line); }
+  #view { flex: 1; padding: 0; background: #fff; }
+  pre { margin: 0; padding: 12px; font: 12.5px/1.55 ui-monospace, Consolas, monospace; overflow: auto; flex: 1; background: #fbfaf9; white-space: pre-wrap; }
+  .lay { display: block; border-left: 4px solid transparent; padding-left: 8px; margin: 0 0 8px -4px; border-radius: 2px; }
+  .lay.html { border-color: var(--html); }
+  .lay.css { border-color: var(--css); }
+  .lay.js { border-color: var(--js); }
+  .lay.new { animation: glow 1.2s ease; }
+  .lay.off { display: none; }
+  @keyframes glow { 0% { background: #fff7c2; } 100% { background: transparent; } }
+</style>
+</head>
+<body>
+  <div class="steps">
+    <button type="button" data-s="1"><i style="background:var(--html)"></i>① HTML 만</button>
+    <button type="button" data-s="2"><i style="background:var(--css)"></i>② + CSS</button>
+    <button type="button" data-s="3"><i style="background:var(--js)"></i>③ + JavaScript</button>
+  </div>
+  <p class="say" id="say"></p>
+  <div class="grid">
+    <div class="pane"><h3>화면 ([뽑기]를 눌러 보세요)</h3><div id="view"></div></div>
+    <div class="pane"><h3>이 화면을 만드는 코드</h3><pre id="code"></pre></div>
+  </div>
+<script>
+  // 세 겹으로 같은 '발표자 뽑기' 화면을 만듭니다. 화면은 Shadow DOM 안에 그려 이 페이지 모양과 섞이지 않게 합니다.
+  const HTML = `<div class="card">
+  <h1>오늘의 발표자</h1>
+  <p>단추를 누르면 1~30번 중 한 명을 뽑아요.</p>
+  <button id="pick">뽑기</button>
+  <div id="result">?</div>
+</div>`;
+  const CSS = `.card { max-width: 280px; margin: 24px auto;
+  padding: 24px; border-radius: 16px; text-align: center;
+  background: #eaf3fc; font-family: sans-serif; }
+h1 { font-size: 22px; color: #0075de; margin: 0 0 6px; }
+p { color: #615d59; font-size: 14px; }
+button { font-size: 18px; padding: 10px 28px; border: 0;
+  border-radius: 999px; background: #0075de; color: #fff; }
+#result { font-size: 64px; font-weight: 700; margin-top: 12px; }`;
+  const JS = `const pick = document.querySelector('#pick');
+const result = document.querySelector('#result');
+pick.addEventListener('click', () => {
+  let n = 0;
+  const roll = setInterval(() => {
+    result.textContent = Math.floor(Math.random() * 30) + 1 + '번';
+    if (++n > 12) clearInterval(roll);
+  }, 60);
+});`;
+  const SAY = {
+    1: ['HTML', 'var(--html)', '뼈대만 있습니다. 제목·설명·단추·결과 칸은 있지만 모양이 밋밋하고, 단추를 눌러도 아무 일이 없어요.'],
+    2: ['CSS', 'var(--css)', '옷을 입혔습니다. 색·크기·간격·둥근 모서리가 생겼어요. 그래도 단추는 아직 움직이지 않아요.'],
+    3: ['JavaScript', 'var(--js)', '움직임을 더했습니다. 이제 [뽑기]를 누르면 숫자가 돌다가 한 명이 뽑혀요!'],
+  };
+  const view = document.getElementById('view');
+  const root = view.attachShadow({ mode: 'open' });
+  const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+  const code = document.getElementById('code');
+  code.innerHTML =
+    `<span class="lay html">&lt;!-- HTML: 뼈대 --&gt;\n${esc(HTML)}</span>` +
+    `<span class="lay css">&lt;style&gt; /* CSS: 옷 */\n${esc(CSS)}\n&lt;/style&gt;</span>` +
+    `<span class="lay js">&lt;script&gt; // JavaScript: 움직임\n${esc(JS)}\n&lt;/script&gt;</span>`;
+  const lays = [...code.querySelectorAll('.lay')];
+  let cur = 0;
+  function set(s) {
+    const prev = cur;
+    cur = s;
+    root.innerHTML = (s >= 2 ? `<style>${CSS}</style>` : '<style>:host{display:block;padding:12px}</style>') + HTML;
+    if (s >= 3) new Function('document', JS)(root);
+    else root.querySelector('#pick').addEventListener('click', () => {
+      const r = root.querySelector('#result');
+      r.textContent = '(아무 일도 일어나지 않아요)';
+    });
+    document.querySelectorAll('.steps button').forEach((b) => b.classList.toggle('on', +b.dataset.s <= s));
+    lays.forEach((l, i) => {
+      l.classList.toggle('off', i >= s);
+      l.classList.toggle('new', i === s - 1 && s > prev);
+    });
+    const [name, color, text] = SAY[s];
+    document.getElementById('say').innerHTML = `<b style="background:${color}">${name}</b>${text}`;
+  }
+  document.querySelectorAll('.steps button').forEach((b) => (b.onclick = () => set(+b.dataset.s)));
+  set(1);
+</script>
+</body>
+</html>
