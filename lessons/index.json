@@ -55,6 +55,17 @@
   "minutes": 0
  },
  {
+  "slug": "silla-ms",
+  "title": "말로 만드는 내 수업 도구",
+  "subtitle": "코드를 몰라도 괜찮습니다. Claude 나 Gemini 에게 말로 부탁해 내 수업에 쓸 작은 도구를 만들고, 학생에게 건넬 주소까지 받아 갑니다.",
+  "code": "신라중학교",
+  "date": "",
+  "duration": "",
+  "listed": false,
+  "steps": 10,
+  "minutes": 115
+ },
+ {
   "slug": "training-1019",
   "title": "10/19 학교급별 맞춤형 직무연수",
   "subtitle": "프롬프트엔지니어링 3단계 학교급별 맞춤형 직무연수",
