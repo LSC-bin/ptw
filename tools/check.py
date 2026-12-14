@@ -8,6 +8,7 @@
 블록 id 중복, 퀴즈 정답 유무, 슬라이더 형식, 저장소 안 파일(그림·체험) 존재, 강의 코드 중복.
 오류가 있으면 종료 코드 1 을 돌려줍니다.
 """
+import hashlib
 import json
 import os
 import re
@@ -162,11 +163,12 @@ def check(slug):
             v = m.group(1)
             if not re.match(r'^(https?:|data:|/)', v) and not os.path.exists(os.path.normpath(os.path.join(d, v))):
                 errs.append(f'{ln}행: 본문 그림 파일이 없습니다 → {v}')
+    code = meta.get('code', '')
     info = {
         'slug': slug,
+        'code': code,  # 아래 main() 에서 해시로 바꾸고 빼냅니다
         'title': meta.get('title', slug),
         'subtitle': meta.get('subtitle', ''),
-        'code': meta.get('code', ''),
         'date': meta.get('date', ''),
         'duration': meta.get('duration', ''),
         'listed': meta.get('listed', 'false').lower() == 'true',
@@ -174,6 +176,24 @@ def check(slug):
         'minutes': sum(int(s['attrs'].get('min', 0) or 0) for s in steps if str(s['attrs'].get('min', 0)).isdigit()),
     }
     return info, errs, warns
+
+
+def norm_code(c):
+    return re.sub(r'\s+', '', str(c or '')).lower()
+
+
+def code_hash(c):
+    # assets/js/gate.js 의 codeHash() 와 같은 계산(앞에 'ptw:' 를 붙인 SHA-256)
+    return hashlib.sha256(('ptw:' + norm_code(c)).encode('utf-8')).hexdigest() if norm_code(c) else ''
+
+
+def public_entry(i):
+    # 강의 이름(코드)은 해시로만 남깁니다. 비공개 강의는 제목·소개도 목록에 넣지 않습니다.
+    e = {k: v for k, v in i.items() if k != 'code'}
+    e['codeHash'] = code_hash(i['code'])
+    if not i['listed']:
+        e = {k: e[k] for k in ('slug', 'listed', 'codeHash', 'steps', 'minutes')}
+    return e
 
 
 def main():
@@ -194,16 +214,16 @@ def main():
         bad = bad or bool(errs)
     codes = {}
     for i in infos:
-        c = i['code'].lower()
+        c = norm_code(i['code'])
         if c and c in codes:
-            print(f"✗ 강의 코드 '{i['code']}' 가 {codes[c]} 와 {i['slug']} 에서 겹칩니다")
+            print(f"✗ 강의 코드 '{i['code']}' 가 {codes[c]} 와 {i['slug']} 에서 겹칩니다 (띄어쓰기·대소문자 무시)")
             bad = True
         codes[c] = i['slug']
     if bad:
         print('\n오류가 있어 index.json 을 바꾸지 않았습니다.')
         sys.exit(1)
     with open(os.path.join(LESSONS, 'index.json'), 'w', encoding='utf-8') as f:
-        json.dump(infos, f, ensure_ascii=False, indent=1)
+        json.dump([public_entry(i) for i in infos], f, ensure_ascii=False, indent=1)
         f.write('\n')
     print(f'\nlessons/index.json 갱신: 강의 {len(infos)}개')
 

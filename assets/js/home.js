@@ -4,6 +4,7 @@ import { prefs, applyPrefs } from './prefs.js';
 import { parseLesson } from './parse.js';
 import { STICKERS, stickers } from './blocks.js';
 import { CONFIG } from './config.js';
+import { findByCode, grantPass } from './gate.js';
 
 applyPrefs();
 const app = document.getElementById('app');
@@ -25,13 +26,13 @@ function render() {
   const err = el('div', { class: 'enter-err', role: 'alert' });
   const go = el('button', { class: 'btn primary', type: 'submit', text: '들어가기' });
   const form = el('form', { class: 'enter' }, input, go);
-  form.addEventListener('submit', (e) => {
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (e.isComposing) return;
-    const code = input.value.trim().toLowerCase();
-    if (!code) return (err.textContent = '강의 이름을 입력해 주세요.');
-    const hit = INDEX.find((x) => String(x.code || '').toLowerCase() === code || x.slug === code);
+    if (!input.value.trim()) return (err.textContent = '강의 이름을 입력해 주세요.');
+    const hit = await findByCode(INDEX, input.value);
     if (!hit) return (err.textContent = '일치하는 강의를 찾을 수 없습니다.');
+    grantPass(hit.slug);
     location.href = `lesson.html?l=${hit.slug}`;
   });
 
@@ -43,13 +44,15 @@ function render() {
   );
 
   const visited = prefs.get('visited', []);
-  const recent = visited.map((s) => INDEX.find((x) => x.slug === s)).filter(Boolean);
+  // 비공개 강의는 최근 목록·즐겨찾기·검색에 보이지 않습니다(강의 이름을 입력해야만 열림).
+  const isListed = (slug) => !!INDEX.find((x) => x.slug === slug && x.listed);
+  const recent = visited.map((s) => INDEX.find((x) => x.slug === s && x.listed)).filter(Boolean);
   const listed = INDEX.filter((x) => x.listed);
   const main = el('main', { id: 'main' });
 
   if (recent.length) main.appendChild(section('최근 본 강의', grid(recent)));
   if (listed.length) main.appendChild(section('공개 강의', grid(listed)));
-  const favs = prefs.favs();
+  const favs = prefs.favs().filter((f) => isListed(f.lesson));
   if (favs.length) {
     main.appendChild(
       section(
@@ -58,7 +61,7 @@ function render() {
       )
     );
   }
-  main.appendChild(section('자료 검색', searchBox(), el('p', { class: 'small muted', text: '공개 강의와 이 기기에서 열어 본 강의 안을 찾습니다.' })));
+  main.appendChild(section('자료 검색', searchBox(), el('p', { class: 'small muted', text: '공개 강의 안에서 찾습니다.' })));
 
   const footer = el('footer', { class: 'footer' }, el('div', { class: 'wrap' }, el('div', {}, '예전 연수 페이지는 ', el('a', { href: 'legacy/', text: '이전 버전' }), '에서 볼 수 있습니다.')));
   app.replaceChildren(hero, main, footer);
@@ -90,8 +93,7 @@ function grid(items) {
 let corpus = null;
 async function loadCorpus() {
   if (corpus) return corpus;
-  const visited = new Set(prefs.get('visited', []));
-  const targets = INDEX.filter((x) => x.listed || visited.has(x.slug));
+  const targets = INDEX.filter((x) => x.listed);
   corpus = [];
   await Promise.all(
     targets.map(async (x) => {
