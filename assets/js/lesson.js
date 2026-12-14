@@ -5,6 +5,7 @@ import { renderBlock, renderCard, STICKERS, STEP_COLORS, LIVE_TYPES, showPost, q
 import { prefs, applyPrefs } from './prefs.js';
 import { Live } from './live.js';
 import { Follow } from './follow.js';
+import { findByCode, grantPass, hasPass } from './gate.js';
 import { CONFIG } from './config.js';
 
 applyPrefs();
@@ -35,13 +36,19 @@ boot().catch((e) => {
 async function boot() {
   let slug = params.get('l');
   const code = params.get('c');
+  const idx = await fetchJson('lessons/index.json').catch(() => []);
   if (!slug && code) {
-    const idx = await fetchJson('lessons/index.json');
-    const hit = idx.find((x) => String(x.code || '').toLowerCase() === code.trim().toLowerCase());
+    const hit = await findByCode(idx, code);
     if (!hit) throw new Error(`'${code}' 에 맞는 강의를 찾지 못했습니다.`);
     slug = hit.slug;
+    grantPass(slug);
   }
   if (!slug || !/^[\w-]+$/.test(slug)) throw new Error('강의 주소가 올바르지 않습니다.');
+  // 비공개 강의: 이 탭에서 강의 이름을 입력했거나, 진행자로 로그인했거나, 리모컨(로그인 화면부터 보임)일 때만 엶
+  const entry = idx.find((x) => x.slug === slug);
+  S.listed = !entry || !!entry.listed;
+  const hostSession = !!(sessionStorage.getItem('ptw2_auth') || sessionStorage.getItem('ptw2_auth:local'));
+  if (!S.listed && !hasPass(slug) && !hostSession && !params.has('remote')) await codeGate(idx, slug);
   S.slug = slug;
   S.base = `lessons/${slug}/`;
   root.dataset.base = S.base;
@@ -118,6 +125,28 @@ async function boot() {
     S.live.status = 'missing';
   }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+// 강의 이름 입력 화면. 맞는 이름을 넣으면 이 탭에서 강의가 열립니다.
+function codeGate(idx, slug) {
+  return new Promise((resolve) => {
+    const input = el('input', { type: 'text', placeholder: '강의 이름', 'aria-label': '강의 이름', autocomplete: 'off', enterkeyhint: 'go' });
+    const err = el('div', { class: 'enter-err', role: 'alert' });
+    const form = el('form', { class: 'enter' }, input, el('button', { class: 'btn primary', type: 'submit', text: '들어가기' }));
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!input.value.trim()) return (err.textContent = '강의 이름을 입력해 주세요.');
+      const hit = await findByCode(idx, input.value);
+      if (!hit || hit.slug !== slug) return (err.textContent = '강의 이름이 맞지 않습니다.');
+      grantPass(slug);
+      app.replaceChildren(el('div', { class: 'loading', text: '불러오는 중…' }));
+      resolve();
+    });
+    app.replaceChildren(
+      el('section', { class: 'hero home-hero', style: 'min-height:100vh' }, stickers(9, 3), el('div', { class: 'wrap' }, el('div', { class: 'eyebrow', text: '비공개 강의' }), el('h1', { text: '강의 이름을 입력해 주세요' }), el('p', { class: 'lead', text: '연수에서 안내받은 강의 이름을 입력하면 수업 페이지가 열립니다.' }), form, err, el('p', { style: 'margin-top:28px' }, el('a', { href: './', style: 'color:#fff;text-decoration:underline', text: '← 처음 화면으로' }))))
+    );
+    setTimeout(() => input.focus(), 50);
+  });
 }
 
 async function fetchJson(u) {
@@ -215,6 +244,8 @@ function ctxFor(step) {
 }
 
 function shareUrl() {
+  // 비공개 강의는 첫 화면 주소를 줍니다(강의 이름을 입력해야 들어옴).
+  if (!S.listed) return `${location.origin}${location.pathname.replace(/lesson\.html$/, '')}`;
   return `${location.origin}${location.pathname}?l=${S.slug}`;
 }
 
@@ -474,7 +505,8 @@ function showFavs() {
 function showQr() {
   const url = shareUrl();
   const close = el('button', { class: 'btn', type: 'button', text: '닫기' });
-  const m = modal('입장 QR', el('div', { class: 'qr-box', style: 'flex-direction:column;align-items:flex-start' }, qrSvg(url, 6), el('div', { class: 'url', text: url })), [close]);
+  const codeNote = !S.listed && S.lesson.meta.code ? el('p', { style: 'margin:0;font-size:18px' }, '찍고 나서 강의 이름 ', el('b', { text: S.lesson.meta.code }), ' 을(를) 입력하세요') : null;
+  const m = modal('입장 QR', el('div', { class: 'qr-box', style: 'flex-direction:column;align-items:flex-start' }, qrSvg(url, 6), el('div', { class: 'url', text: url }), codeNote), [close]);
   m.querySelector('.qr svg')?.setAttribute('style', 'width:260px;height:260px');
   close.addEventListener('click', () => m.remove());
 }

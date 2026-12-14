@@ -13,6 +13,7 @@ assets/js/
   lesson.js           수업 페이지: 보기 방식, 목차·진행률, 따라가기·잠금·공지·스포트라이트, 진행자 도구
   live.js             Supabase REST 폴링 + 로컬 시험용 백엔드
   rt.js, follow.js    실시간 따라가기(Supabase Realtime 웹소켓): 진행자 스크롤·클릭 전달, 연수생 위치 보고
+  gate.js             비공개 강의 입장 확인(강의 이름 해시 비교, 탭 단위 통과)
   home.js, md.js, prefs.js, config.js
 assets/css/app.css    디자인 토큰(docs/DESIGN.md) + 모든 화면 스타일
 lessons/<slug>/lesson.md   수업 파일 (형식: docs/lesson-format.md)
@@ -38,6 +39,12 @@ sw.js                 오프라인 캐시
 5. 다른 사람의 글·그림·로고를 그대로 옮기지 않습니다. 학생 개인정보가 들어간 예시는 쓰지 않습니다.
 6. 끝나면 `python3 tools/check.py` 를 실행하고 오류가 없어야 커밋합니다.
 7. 화면 확인: `python3 -m http.server 8765` 후 `http://127.0.0.1:8765/lesson.html?l=<slug>&local` (local 이면 참여 기능이 브라우저 안에서만 돎).
+
+## 공개·비공개 강의
+
+- `listed: true` 만 첫 화면 목록·검색에 나옵니다. 나머지(`listed: false`)는 **비공개**: 첫 화면이나 강의 페이지에서 강의 이름(`code`)을 입력한 탭에서만 열립니다. 진행자로 로그인한 탭과 리모컨(`&remote`, 로그인 화면부터 보임)은 예외입니다.
+- `lessons/index.json` 에는 강의 이름 대신 `codeHash`(SHA-256 of `'ptw:' + 띄어쓰기 없앤 소문자 이름`)만 들어가고, 비공개 강의는 제목·소개도 넣지 않습니다. `tools/check.py` 와 `assets/js/gate.js` 의 계산이 같아야 합니다.
+- 저장소가 공개라 파일 자체를 숨기지는 못합니다. 민감한 내용은 수업 파일에 넣지 않습니다.
 
 ## 디자인 규칙 (docs/DESIGN.md 요약)
 
