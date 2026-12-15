@@ -438,7 +438,7 @@ function toggleMenu() {
     });
     return b;
   };
-  menu.append(
+  const items = [
     el('div', { class: 'mrow' }, el('span', { text: '화면' }), themeSeg),
     el('div', { class: 'mrow' }, el('span', { text: '글자' }), sizeSeg),
     el('div', { class: 'mrow' }, el('span', { text: '보기' }), modeSeg),
@@ -453,14 +453,16 @@ function toggleMenu() {
         root.dataset.mode = prev;
       }, 50);
     }),
-    link('↺ 진행률 초기화', () => {
-      prefs.resetSeen(S.slug);
-      renderToc();
-      toast('진행률을 지웠습니다');
+    link('↺ 내 화면 초기화', async () => {
+      if (!(await ask('이 기기에 남은 이 강의의 진행률·체크 표시·체험 도구 기록을 지웁니다.\n올린 참여 글은 그대로 남습니다.', { ok: '초기화' }))) return;
+      prefs.resetLesson(S.slug);
+      location.reload();
     }),
+    isHost() ? link('⟲ 강의 전체 리셋 (진행자)', hostReset) : null,
     el('hr'),
-    isHost() ? link('진행자 로그아웃', () => (S.live.logout(), toast('로그아웃했습니다'))) : link('진행자 로그인', hostLogin)
-  );
+    isHost() ? link('진행자 로그아웃', () => (S.live.logout(), toast('로그아웃했습니다'))) : link('진행자 로그인', hostLogin),
+  ];
+  menu.append(...items.filter(Boolean));
   document.body.appendChild(menu);
   setTimeout(() => document.addEventListener('click', function off(e) {
     if (!menu.contains(e.target)) {
@@ -661,7 +663,44 @@ function setupKeys() {
 let lastUnlocked = '';
 let lastEnded = null;
 let lastStateStep = null;
+// 진행자: 이번 회차 기록을 지우고 상태를 처음으로 돌린 뒤 새 회차를 엽니다.
+// 연수생 화면은 회차가 바뀐 것을 보고 각자 진행률·체크·체험 기록을 비우고 새로 엽니다.
+async function hostReset() {
+  try {
+    const n = await S.live.cleanupCount('run');
+    const msg = [
+      '이 강의를 처음 상태로 리셋합니다.',
+      '',
+      `· 이번 회차(${S.live.run}) 참여 기록 지우기: 글 ${n.posts}개${n.files ? `, 그림·파일 ${n.files}개` : ''}`,
+      '· 따라가기·공지·크게 띄우기·타이머 끄기, 잠금 단계 다시 잠그기, 복습 모드 끄기',
+      '· 새 회차 시작 → 연수생 화면의 진행률·체크·체험 기록도 비워짐',
+      '',
+      '지난 회차 기록은 남습니다. 지운 기록은 되돌릴 수 없으니 필요하면 먼저 [참여 결과 CSV]를 받아 두세요.',
+    ].join('\n');
+    if (!(await ask(msg, { ok: '전체 리셋', danger: true }))) return;
+    S.resetting = true;
+    if (n.posts) await S.live.cleanup('run');
+    await S.live.setState({ follow: false, notice: '', spotlight: null, timer: null, unlocked: [], ended: false, step: null });
+    const run = await S.live.newRun();
+    prefs.lastRun(S.slug, run);
+    prefs.resetLesson(S.slug);
+    toast('강의를 처음 상태로 리셋했습니다');
+    setTimeout(() => location.reload(), 900);
+  } catch (e) {
+    S.resetting = false;
+    toast(e.message, true);
+  }
+}
+
+// 회차가 바뀌면(새 회차·전체 리셋) 이 기기에 남은 이 강의의 진행률·체크·체험 기록을 비웁니다.
+function checkRun() {
+  if (S.resetting || S.live.status !== 'ok' || !state()) return;
+  const prev = prefs.lastRun(S.slug, S.live.run);
+  if (prev && prev !== S.live.run && prefs.resetLesson(S.slug)) location.reload();
+}
+
 function onState(st) {
+  checkRun();
   if (isHost() && st && st.step && st.step !== lastStateStep) {
     const fromElsewhere = lastStateStep !== null && st.step !== S.lesson.steps[S.cur]?.id;
     lastStateStep = st.step;
@@ -1108,7 +1147,7 @@ function fillHostPanel(p) {
     sec('회차 · 기록', el('div', { class: 'row' }, spotOff, qr, remoteQr), el('div', { class: 'row' }, run, end, csv), el('p', { class: 'small muted', text: `현재 회차: ${S.live.run} · 참여 글 ${S.live.posts.size}개` })),
     sec(
       '정리',
-      el('div', { class: 'row' }, resetState),
+      el('div', { class: 'row' }, resetState, cleanBtn('⟲ 강의 전체 리셋', hostReset)),
       el('div', { class: 'row' }, cleanScope('run', '이번 회차 기록 지우기'), cleanScope('old', '지난 회차 기록 지우기')),
       el('div', { class: 'row' }, cleanScope('test', '시험 기록(zz-) 지우기')),
       el('p', { class: 'small muted', text: '그림·파일 저장소의 해당 파일도 함께 지웁니다.' })
