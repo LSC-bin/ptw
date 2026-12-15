@@ -54,6 +54,27 @@ export const prefs = {
     save();
     return i < 0;
   },
+  // 이 강의에서 이 기기에 남은 것(진행률·체크 목록·체험 도구 기록)을 지웁니다. 지운 것이 있으면 true.
+  resetLesson(lesson) {
+    let any = false;
+    if (data.seen && data.seen[lesson]) any = !!delete data.seen[lesson];
+    for (const k of Object.keys(data.ticks || {})) if (k.startsWith(lesson + ':')) any = !!delete data.ticks[k];
+    save();
+    try {
+      for (const k of Object.keys(localStorage)) if (k.startsWith('ptw-tool-')) (localStorage.removeItem(k), (any = true));
+    } catch {}
+    return any;
+  },
+  // 진행자가 회차를 바꾸면(새 회차·전체 리셋) 이 기기의 기록도 비우기 위해 마지막으로 본 회차를 기억합니다.
+  lastRun(lesson, run) {
+    data.runs = data.runs || {};
+    const prev = data.runs[lesson];
+    if (run && prev !== run) {
+      data.runs[lesson] = run;
+      save();
+    }
+    return prev;
+  },
   // 체크 목록(steps 블록 안 항목)
   ticks(lesson, blockId) {
     return (data.ticks && data.ticks[lesson + ':' + blockId]) || {};
