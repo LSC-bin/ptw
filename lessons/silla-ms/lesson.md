@@ -63,19 +63,7 @@ author: 신라중학교 학급 경영 AI 연수
 
 아래 다섯 도구는 모두 **AI 에게 말로 부탁해 만든 HTML 한 장**입니다. 흔히 바이브코딩 예제로 만드는 수업 도구(퀴즈, 뽑기)와 다른 점은 **입력한 내용이 남는다**는 것입니다. 직접 눌러 보고, 새로고침도 해 보세요.
 
-::: embed ① 1인 1역 순환표 — 주를 넘기고, 결석을 눌러 보세요 {src=exp/roles.html height=720 allow=storage}
-:::
-
-::: embed ② 자리 배치 — 조건을 넣고 섞은 뒤, 두 자리를 눌러 바꿔 보세요 {src=exp/seats.html height=760 allow=storage}
-:::
-
-::: embed ③ 교실 TV 대시보드 — 시간표와 할 일을 고쳐 보세요 {src=exp/dashboard.html height=700 allow=storage}
-:::
-
-::: embed ④ 칭찬 스티커판 — 붙이고, 실수하면 되돌려 보세요 {src=exp/stickers.html height=720 allow=storage}
-:::
-
-::: embed ⑤ 학부모 상담 예약표 — 시간을 눌러 예약해 보세요 {src=exp/counsel.html height=720 allow=storage}
+::: embed 학급 경영 도구 다섯 가지 — 위 단추를 눌러 바꿔 가며 써 보세요 {src=exp/gallery.html height=800 allow=storage}
 :::
 
 ::: embed 이 기록은 어디에 남을까요? — 쓰고, 새로고침하고, 백업해 보세요 {src=exp/storage.html height=560 allow=storage}
@@ -98,7 +86,7 @@ author: 신라중학교 학급 경영 AI 연수
 :::
 
 ::: note
-- 탭마다 1분씩 직접 눌러 보게 한 뒤, 새로고침해도 남아 있는 것을 확인시킵니다. "이게 오늘 만들 수준"이라고 짚습니다.
+- 위쪽 단추로 도구를 바꿔 가며 1분씩 직접 눌러 보게 한 뒤, 새로고침해도 남아 있는 것을 확인시킵니다. "이게 오늘 만들 수준"이라고 짚습니다.
 - 이 기록은 각자 브라우저에만 남습니다(서버로 가지 않음). 저장소 체험에서 그 의미를 설명합니다.
 - 아이디어 한 줄은 3단계 실습의 주제가 됩니다. 비슷한 아이디어끼리 짝을 지어 줍니다.
 :::

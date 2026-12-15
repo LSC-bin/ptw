@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>학급 경영 도구 갤러리</title>
+<style>
+  :root { --ink:#111; --muted:#615d59; --line:#e6e6e6; --soft:#f6f5f4; --blue:#0075de; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, 'Pretendard Variable', system-ui, -apple-system, 'Malgun Gothic', sans-serif; color: var(--ink); background: var(--soft); }
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; background: var(--soft); border-bottom: 1px solid var(--line); }
+  .tabs button { flex: none; font: inherit; font-size: 15px; font-weight: 600; min-height: 44px; padding: 8px 16px; border-radius: 999px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; white-space: nowrap; }
+  .tabs button .n { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 6px; border-radius: 50%; background: var(--soft); font-size: 12px; }
+  .tabs button.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .tabs button.on .n { background: rgba(255,255,255,.25); }
+  .hint { margin: 10px 14px 0; color: var(--muted); font-size: 14px; }
+  iframe { display: block; width: 100%; height: 720px; border: 0; }
+</style>
+</head>
+<body>
+<div class="tabs" role="tablist" id="tabs"></div>
+<p class="hint" id="hint"></p>
+<iframe id="view" title="학급 경영 도구"></iframe>
+<script>
+  const T = [
+    ['roles.html', '1인 1역', '주를 넘기고, 결석을 눌러 보세요.'],
+    ['seats.html', '자리 배치', '조건을 넣고 섞은 뒤, 두 자리를 눌러 바꿔 보세요.'],
+    ['dashboard.html', '교실 대시보드', '시간표와 할 일을 고쳐 보세요.'],
+    ['stickers.html', '칭찬 스티커', '붙이고, 실수하면 되돌려 보세요.'],
+    ['counsel.html', '상담 예약', '시간을 눌러 예약해 보세요.'],
+  ];
+  const view = document.getElementById('view');
+  const tabs = document.getElementById('tabs');
+  let cur = 0;
+  try { cur = Math.max(0, T.findIndex((t) => t[0] === sessionStorage.getItem('ptw-gallery-tab'))); } catch (e) {}
+  T.forEach(([src, name], i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.setAttribute('role', 'tab');
+    b.innerHTML = `<span class="n">${i + 1}</span>`; b.append(name);
+    b.onclick = () => show(i);
+    tabs.appendChild(b);
+  });
+  function show(i) {
+    cur = i;
+    [...tabs.children].forEach((b, j) => { b.classList.toggle('on', j === i); b.setAttribute('aria-selected', j === i); });
+    document.getElementById('hint').textContent = T[i][2] + ' 새로고침해도 기록이 남아요.';
+    view.src = T[i][0];
+    try { sessionStorage.setItem('ptw-gallery-tab', T[i][0]); } catch (e) {}
+  }
+  // 안쪽 도구가 알려 주는 내용 높이에 맞춰 칸을 늘림
+  addEventListener('message', (e) => {
+    if (e.source !== view.contentWindow || !e.data || !e.data.ptwHeight) return;
+    view.style.height = Math.max(360, Math.min(4000, Number(e.data.ptwHeight))) + 'px';
+  });
+  show(cur);
+</script>
+<script>
+  // 연수 페이지에 넣었을 때 칸 높이를 내용에 맞춥니다.
+  (() => { if (parent === window) return; let last = 0; const send = () => { const cs = getComputedStyle(document.body); const h = Math.ceil(document.body.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom)); if (Math.abs(h - last) > 2) { last = h; parent.postMessage({ ptwHeight: h }, '*'); } }; new ResizeObserver(send).observe(document.body); addEventListener('load', send); })();
+</script>
+</body>
+</html>
