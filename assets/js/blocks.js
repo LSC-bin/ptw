@@ -518,10 +518,28 @@ function builder(b, ctx) {
   return wrap(b, titleEl(b), box);
 }
 
+const sizedFrames = new Map();
+function autoHeight(frame, min) {
+  if (!sizedFrames.size) {
+    window.addEventListener('message', (e) => {
+      const n = e.data && typeof e.data === 'object' ? Number(e.data.ptwHeight) : NaN;
+      if (!Number.isFinite(n)) return;
+      for (const [f, m] of sizedFrames) {
+        if (!f.isConnected) { sizedFrames.delete(f); continue; }
+        if (f.contentWindow === e.source) f.style.height = Math.round(Math.min(4000, Math.max(m, n))) + 'px';
+      }
+    });
+  }
+  sizedFrames.set(frame, Math.min(min, 360));
+}
+
 // HTML 체험 카드: src=파일 또는 본문에 HTML. 항상 sandbox 안에서 실행됩니다.
 function embed(b, ctx) {
   const h = Number(b.attrs.height) || 460;
-  const frame = el('iframe', { title: b.title || '체험', loading: 'lazy', sandbox: 'allow-scripts allow-forms allow-popups allow-modals allow-downloads', allow: 'fullscreen; clipboard-write', referrerpolicy: 'no-referrer', style: `height:${h}px` });
+  // allow=storage: 저장소 안의 체험 파일(src)만, 브라우저 저장(localStorage)을 쓰도록 같은 출처로 엽니다.
+  // 참여자가 올린 HTML 이나 본문 HTML 에는 절대 붙이지 않습니다.
+  const trusted = b.attrs.src && !/^https?:/.test(b.attrs.src) && String(b.attrs.allow || '').includes('storage');
+  const frame = el('iframe', { title: b.title || '체험', loading: 'lazy', sandbox: 'allow-scripts allow-forms allow-popups allow-modals allow-downloads' + (trusted ? ' allow-same-origin' : ''), allow: 'fullscreen; clipboard-write', referrerpolicy: 'no-referrer', style: `height:${h}px` });
   if (b.attrs.src) frame.src = /^https?:/.test(b.attrs.src) ? b.attrs.src : ctx.base + b.attrs.src;
   else frame.srcdoc = b.body;
   const full = el('button', { class: 'btn util sm', type: 'button', text: '크게 보기' });
@@ -540,6 +558,8 @@ function embed(b, ctx) {
     } else frame.src = frame.src;
   });
   if (b.attrs.src && !/^https?:/.test(b.attrs.src)) {
+    // 저장소의 체험 파일은 {ptwHeight} 로 내용 높이를 알려 주면 칸 높이를 맞춥니다(height= 는 최소값).
+    autoHeight(frame, h);
     box.querySelector('.embed-head').insertBefore(el('a', { class: 'btn ghost sm', href: ctx.base + b.attrs.src, target: '_blank', rel: 'noopener', text: '새 창' }), full);
   }
   return wrap(b, box, b.body && b.attrs.src ? md(b.body) : null);

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>프롬프트 실험실</title>
+<style>
+  :root { --ink:#111; --muted:#615d59; --line:#e6e6e6; --soft:#f6f5f4; --blue:#0075de; --ok:#1aae39; --warn:#dd5b00; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, 'Pretendard Variable', system-ui, -apple-system, 'Malgun Gothic', sans-serif; color: var(--ink); background: var(--soft); padding: 12px; font-size: 15px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 760px) { .cols { grid-template-columns: 1fr; } }
+  .col { background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
+  .head { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .head .tag { display: inline-block; font-size: 12px; font-weight: 700; color: #fff; padding: 2px 10px; border-radius: 999px; }
+  .head pre { margin: 8px 0 0; white-space: pre-wrap; font: 13px/1.5 ui-monospace, Consolas, 'Pretendard Variable', monospace; background: var(--soft); padding: 8px 10px; border-radius: 8px; max-height: 92px; overflow: auto; }
+  .poor { padding: 16px; font-family: 'Times New Roman', serif; }
+  .poor h2 { font-size: 18px; margin: 0 0 8px; }
+  .poor li { font-size: 13px; }
+  .poor button { font-size: 13px; }
+  iframe { border: 0; width: 100%; height: 420px; display: block; }
+  .tests { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-top: 12px; }
+  .tests h3 { margin: 0 0 4px; font-size: 16px; }
+  .tests p { margin: 0 0 10px; color: var(--muted); font-size: 14px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; font-size: 14px; vertical-align: middle; }
+  th:nth-child(n+2), td:nth-child(n+2) { text-align: center; width: 110px; }
+  td input { width: 22px; height: 22px; accent-color: var(--ok); }
+  .ans { display: none; font-weight: 700; }
+  .show .ans { display: inline; }
+  .ans.y { color: var(--ok); } .ans.n { color: var(--warn); }
+  button.reveal { font: inherit; font-size: 15px; min-height: 44px; padding: 8px 18px; border-radius: 999px; border: 0; background: var(--blue); color: #fff; cursor: pointer; margin-top: 10px; }
+  .lesson { display: none; margin-top: 10px; padding: 10px 12px; background: #eaf3fc; border-radius: 10px; font-size: 14px; line-height: 1.55; }
+  .show .lesson { display: block; }
+</style>
+</head>
+<body>
+<div class="cols">
+  <div class="col">
+    <div class="head"><span class="tag" style="background:var(--warn)">한 줄 프롬프트로 만든 것</span><pre>1인 1역 순환표 만들어 줘.</pre></div>
+    <div class="poor" id="poor"></div>
+  </div>
+  <div class="col">
+    <div class="head"><span class="tag" style="background:var(--ok)">명세서로 만든 것 (인터뷰.md)</span><pre>명세서: 학생 수·역할을 설정에서 바꿈 / 매주 월요일 한 칸씩 순환 / 결석 표시 / 이 기기 자동 저장 + 백업 / 되돌리기 / 빈 화면 안내 / 교실 TV 크게 보기 / 인쇄 …</pre></div>
+    <iframe src="roles.html" title="명세서로 만든 1인 1역 순환표"></iframe>
+  </div>
+</div>
+<div class="tests" id="tests">
+  <h3>🧪 직접 시험해 보세요</h3>
+  <p>양쪽 도구를 눌러 보고, 되는 쪽에 체크하세요. 다 했으면 [결과 비교]를 누르세요.</p>
+  <table>
+    <thead><tr><th>시험 장면</th><th>한 줄</th><th>명세서</th></tr></thead>
+    <tbody id="tb"></tbody>
+  </table>
+  <button class="reveal" id="rev">결과 비교</button>
+  <div class="lesson">같은 AI, 같은 주제인데 차이는 <b>AI 에게 준 정보의 양</b>에서 나옵니다. 한 줄 프롬프트로는 AI 가 "학생 수는 몇 명? 다음 주엔? 결석하면? 새로고침하면?"을 <b>알아서 추측</b>합니다. 인터뷰.md 는 이런 질문을 AI 가 먼저 하게 만들고, 그 답을 <b>명세서의 완성 기준</b>으로 남겨 AI 가 스스로 점검하게 합니다.</div>
+</div>
+<script>
+  // 한 줄 프롬프트로 흔히 나오는 결과를 흉내 낸 것: 학생 12명 고정, 저장 없음, 누를 때마다 무작위
+  const ROLES = ['칠판', '우유', '창문', '분리수거', '학습지', '식물', '전등', '청소함', '책상', '게시판', '알림장', '출석부'];
+  const poor = document.getElementById('poor');
+  function drawPoor() {
+    const s = [...ROLES].sort(() => Math.random() - 0.5);
+    poor.innerHTML = '<h2>1인 1역 순환표</h2><ol>' + s.map((r, i) => `<li>학생${i + 1}: ${r}</li>`).join('') + '</ol><button id="pb">순환하기</button>';
+    document.getElementById('pb').onclick = drawPoor;
+  }
+  drawPoor();
+  const T = [
+    ['학생 수를 28명으로 바꿀 수 있다', false, true],
+    ['다음 주를 누르면 역할이 한 칸씩 규칙대로 돈다', false, true],
+    ['결석한 학생을 표시할 수 있다', false, true],
+    ['새로고침해도 설정이 남아 있다', false, true],
+    ['교실 TV 에 띄울 만큼 글자를 키울 수 있다', false, true],
+    ['실수로 지워도 되돌릴 수 있다', false, true],
+  ];
+  document.getElementById('tb').innerHTML = T.map(([t, a, b]) => `<tr><td>${t}</td><td><input type="checkbox" aria-label="한 줄 결과에서 됨"> <span class="ans ${a ? 'y' : 'n'}">${a ? '○' : '✕'}</span></td><td><input type="checkbox" aria-label="명세서 결과에서 됨"> <span class="ans ${b ? 'y' : 'n'}">${b ? '○' : '✕'}</span></td></tr>`).join('');
+  document.getElementById('rev').onclick = () => document.getElementById('tests').classList.toggle('show');
+</script>
+<script>
+  // 연수 페이지에 넣었을 때 칸 높이를 내용에 맞춥니다.
+  (() => { if (parent === window) return; let last = 0; const send = () => { const cs = getComputedStyle(document.body); const h = Math.ceil(document.body.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom)); if (Math.abs(h - last) > 2) { last = h; parent.postMessage({ ptwHeight: h }, '*'); } }; new ResizeObserver(send).observe(document.body); addEventListener('load', send); })();
+</script>
+</body>
+</html>

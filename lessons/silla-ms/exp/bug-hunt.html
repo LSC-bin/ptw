@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>버그 찾기</title>
+<style>
+  :root { --ink:#111; --muted:#615d59; --line:#e6e6e6; --soft:#f6f5f4; --blue:#0075de; --ok:#1aae39; --warn:#dd5b00; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, 'Pretendard Variable', system-ui, -apple-system, 'Malgun Gothic', sans-serif; color: var(--ink); background: var(--soft); padding: 12px; font-size: 15px; }
+  .cols { display: grid; grid-template-columns: 1fr 1.1fr; gap: 12px; }
+  @media (max-width: 760px) { .cols { grid-template-columns: 1fr; } }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  .tool { border: 2px dashed #f3d7b0; }
+  .tool h2 { margin: 0 0 4px; font-size: 18px; }
+  .tool .sub { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+  label { display: grid; gap: 4px; font-size: 14px; color: var(--muted); margin-bottom: 8px; }
+  input[type=number] { font: inherit; font-size: 16px; padding: 8px 10px; border: 1px solid #ddd; border-radius: 4px; width: 100%; }
+  button { font: inherit; font-size: 15px; min-height: 44px; padding: 8px 18px; border-radius: 999px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  button.primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .out { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; min-height: 52px; }
+  .out span { font-size: 22px; font-weight: 800; background: var(--soft); border-radius: 10px; padding: 8px 14px; }
+  h3 { margin: 0 0 6px; font-size: 16px; }
+  .q { color: var(--muted); font-size: 14px; margin: 0 0 10px; }
+  .opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 6px; cursor: pointer; }
+  .opt input { width: 22px; height: 22px; flex: none; accent-color: var(--warn); margin-top: 1px; }
+  .opt.right { border-color: var(--ok); background: #f1fbf3; }
+  .opt.wrong { border-color: var(--warn); background: #fff6e9; }
+  .why { display: none; font-size: 13px; color: var(--ink); margin-top: 4px; line-height: 1.5; }
+  .done .why { display: block; }
+  .fix { margin-top: 6px; background: #eaf3fc; border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+  .fix b { color: var(--blue); }
+  .score { font-size: 18px; font-weight: 700; margin: 8px 0; min-height: 24px; }
+</style>
+</head>
+<body>
+<div class="cols">
+  <div class="card tool">
+    <h2>🧽 청소 당번 뽑기</h2>
+    <p class="sub">AI 가 만들어 준 도구라고 해 봅시다. 이리저리 눌러 보며 이상한 점을 찾아보세요.</p>
+    <label>우리 반 학생 수 <input id="n" type="number" value="20" min="1" max="45"></label>
+    <label>뽑을 인원 <input id="k" type="number" value="4" min="1" max="10"></label>
+    <button class="primary" id="pick">뽑기</button>
+    <div class="out" id="out"></div>
+  </div>
+  <div class="card" id="quiz">
+    <h3>🔍 진짜 버그는 무엇일까요? (3개)</h3>
+    <p class="q">왼쪽 도구를 여러 번 눌러 보고, 문제라고 생각하는 것에 모두 체크하세요.</p>
+    <div id="opts"></div>
+    <div class="score" id="score"></div>
+    <button class="primary" id="check">채점하기</button>
+    <button id="again">다시 하기</button>
+  </div>
+</div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  // 일부러 심은 버그 3개: ① 같은 번호 중복 ② 학생 수 입력을 무시하고 20명에서만 뽑음 ③ 뽑을 인원이 비거나 0이면 이상한 값
+  $('pick').onclick = () => {
+    const k = parseInt($('k').value);
+    const out = [];
+    for (let i = 0; i < (k || 1); i++) out.push(Math.floor(Math.random() * 20) + 1);
+    if (!k) out[0] = undefined;
+    $('out').innerHTML = out.map((x) => `<span>${x}번</span>`).join('');
+  };
+  const O = [
+    { t: '같은 번호가 두 번 뽑힐 때가 있다', bug: true, why: '한 번 뽑힌 번호를 빼지 않고 다시 뽑아서 생겨요.', fix: '뽑기 결과에 같은 번호가 두 번 나와. 한 번 뽑힌 번호는 다시 뽑히지 않게 고쳐 줘.' },
+    { t: '학생 수를 30으로 바꿔도 21번 이상이 안 나온다', bug: true, why: '입력칸 값을 쓰지 않고 20을 그대로 써서 생겨요.', fix: '학생 수를 30으로 바꿨는데 21~30번이 한 번도 안 나와. 입력한 학생 수 안에서 뽑게 고쳐 줘.' },
+    { t: '뽑을 인원을 비우거나 0을 넣으면 "undefined번"이 나온다', bug: true, why: '잘못된 입력을 막지 않아서 생겨요.', fix: '뽑을 인원을 비우거나 0을 넣으면 "undefined번"이 나와. 1 이상 숫자만 받고, 잘못 넣으면 이유를 한 줄로 알려 줘.' },
+    { t: '누를 때마다 결과가 달라진다', bug: false, why: '무작위로 뽑는 도구라 결과가 달라지는 게 맞아요. 버그가 아니에요.' },
+    { t: '단추가 파란색이다', bug: false, why: '디자인 선택이에요. 바꾸고 싶다면 "고치기"가 아니라 "바꾸기" 요청이에요.' },
+  ];
+  function draw() {
+    $('quiz').classList.remove('done'); $('score').textContent = '';
+    $('opts').innerHTML = O.map((o, i) => `<label class="opt"><input type="checkbox" data-i="${i}"><span><span>${o.t}</span><span class="why">${o.bug ? '🐞 진짜 버그 — ' : '✅ 버그 아님 — '}${o.why}${o.fix ? `<div class="fix"><b>이렇게 말해 고치기:</b> "${o.fix}"</div>` : ''}</span></span></label>`).join('');
+  }
+  $('check').onclick = () => {
+    let right = 0;
+    document.querySelectorAll('#opts .opt').forEach((el) => { const i = +el.querySelector('input').dataset.i; const on = el.querySelector('input').checked; const ok = on === O[i].bug; if (ok) right++; el.classList.add(ok ? 'right' : 'wrong'); });
+    $('quiz').classList.add('done');
+    $('score').textContent = right === O.length ? '🎉 5개 모두 정확히 판단했어요!' : `${O.length}개 중 ${right}개를 맞게 판단했어요.`;
+  };
+  $('again').onclick = draw;
+  draw();
+</script>
+<script>
+  // 연수 페이지에 넣었을 때 칸 높이를 내용에 맞춥니다.
+  (() => { if (parent === window) return; let last = 0; const send = () => { const cs = getComputedStyle(document.body); const h = Math.ceil(document.body.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom)); if (Math.abs(h - last) > 2) { last = h; parent.postMessage({ ptwHeight: h }, '*'); } }; new ResizeObserver(send).observe(document.body); addEventListener('load', send); })();
+</script>
+</body>
+</html>

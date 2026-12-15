@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>개인정보 판별 퀴즈</title>
+<style>
+  :root { --ink:#111; --muted:#615d59; --line:#e6e6e6; --soft:#f6f5f4; --blue:#0075de; --ok:#1aae39; --warn:#dd5b00; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, 'Pretendard Variable', system-ui, -apple-system, 'Malgun Gothic', sans-serif; color: var(--ink); background: var(--soft); padding: 12px; font-size: 16px; }
+  .card { max-width: 640px; margin: 0 auto; background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+  .top { display: flex; justify-content: space-between; color: var(--muted); font-size: 14px; margin-bottom: 6px; }
+  .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin-bottom: 18px; }
+  .bar i { display: block; height: 100%; background: var(--blue); transition: width .3s; }
+  .ask { font-size: 13px; font-weight: 700; color: var(--muted); }
+  h2 { font-size: 21px; line-height: 1.45; margin: 4px 0 18px; }
+  .ox { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .ox button { font: inherit; font-size: 20px; font-weight: 800; min-height: 72px; border-radius: 14px; border: 2px solid var(--line); background: #fff; cursor: pointer; }
+  .ox button small { display: block; font-size: 13px; font-weight: 500; color: var(--muted); }
+  .ox button.right { border-color: var(--ok); background: #f1fbf3; }
+  .ox button.wrong { border-color: var(--warn); background: #fff6e9; }
+  .exp { min-height: 64px; margin: 14px 0; font-size: 15px; line-height: 1.6; }
+  .next { width: 100%; font: inherit; font-size: 17px; font-weight: 600; min-height: 50px; border: 0; border-radius: 999px; background: var(--blue); color: #fff; cursor: pointer; }
+  .next:disabled { opacity: .35; }
+  .end { text-align: center; }
+  .end .big { font-size: 56px; font-weight: 800; letter-spacing: -2px; }
+  .end ul { text-align: left; font-size: 15px; line-height: 1.7; background: var(--soft); border-radius: 12px; padding: 12px 12px 12px 30px; }
+</style>
+</head>
+<body>
+<div class="card" id="app"></div>
+<script>
+  const Q = [
+    ['학급 시간표(과목 이름만)', true, '학생 정보가 없어요. 대시보드를 만들 때 그대로 써도 됩니다.'],
+    ['학생 실명이 들어간 상담 기록', false, '상담 내용은 가장 민감한 정보예요. AI 채팅에 넣지 않습니다. 정리가 필요하면 이름을 지우고 핵심만 따로 적어요.'],
+    ['번호만 남긴 칭찬 스티커 개수 (3번: 12개 …)', true, '번호만으로는 누구인지 알기 어려워요. 다만 번호와 명단을 함께 넣지는 마세요.'],
+    ['학생 이름과 함께 적힌 알레르기·건강 정보', false, '건강 정보는 민감 정보예요. AI 에 넣지 않고 학교 시스템에서만 다룹니다.'],
+    ['이름·번호를 지운 학급 설문 서술형 답', true, '괜찮아요. 단, "축구부 주장인데…"처럼 누구인지 짐작되는 문장은 지우고 넣으세요.'],
+    ['학부모 연락처 목록', false, '연락처는 개인정보예요. 안내문 초안은 AI 로, 발송은 학교 문자·메일 시스템에서 직접 합니다.'],
+    ['실명이 있는 성적 일람표', false, '성적은 민감한 정보예요. 분석이 필요하면 번호도 빼고 점수 분포만 넣으세요.'],
+    ['우리 반 학급 규칙 초안', true, '학생 정보가 없어요. 다듬어 달라고 해도 됩니다.'],
+  ];
+  let i = 0, score = 0, wrong = [];
+  const app = document.getElementById('app');
+  function show() {
+    if (i >= Q.length) {
+      app.innerHTML = `<div class="end"><p style="margin:0">개인정보 판별</p><div class="big">${score} / ${Q.length}</div>${wrong.length ? `<p>다시 볼 문항</p><ul>${wrong.map((w) => `<li>${w}</li>`).join('')}</ul>` : '<p>🎉 모두 맞았어요!</p>'}<p style="font-size:15px;color:var(--muted)">기억하기: <b>이름·연락처·건강·성적·상담</b>은 AI 채팅에 넣지 않는다. 필요하면 <b>번호·가명</b>으로 바꾸고, 실제 명단은 <b>내 기기의 도구</b>에서만 다룬다.</p><button class="next" id="re">다시 풀기</button></div>`;
+      document.getElementById('re').onclick = () => { i = 0; score = 0; wrong = []; show(); };
+      return;
+    }
+    const [q] = Q[i];
+    app.innerHTML = `<div class="top"><span>${i + 1} / ${Q.length}</span><span>맞힌 수 ${score}</span></div><div class="bar"><i style="width:${(i / Q.length) * 100}%"></i></div><div class="ask">이 정보, AI 채팅에 넣어도 될까요?</div><h2></h2><div class="ox"><button data-v="1">O<small>넣어도 된다</small></button><button data-v="0">X<small>넣지 않는다</small></button></div><div class="exp" id="exp"></div><button class="next" id="nx" disabled>다음</button>`;
+    app.querySelector('h2').textContent = q;
+    app.querySelectorAll('.ox button').forEach((b) => (b.onclick = () => pick(b.dataset.v === '1', b)));
+    document.getElementById('nx').onclick = () => { i++; show(); };
+  }
+  function pick(v, b) {
+    if (!document.getElementById('nx').disabled) return;
+    const [q, a, e] = Q[i]; const ok = v === a;
+    if (ok) score++; else wrong.push(q);
+    app.querySelectorAll('.ox button').forEach((x) => { if ((x.dataset.v === '1') === a) x.classList.add('right'); });
+    if (!ok) b.classList.add('wrong');
+    document.getElementById('exp').textContent = (ok ? '정답! ' : '아쉬워요. ') + e;
+    document.getElementById('nx').disabled = false;
+  }
+  show();
+</script>
+<script>
+  // 연수 페이지에 넣었을 때 칸 높이를 내용에 맞춥니다.
+  (() => { if (parent === window) return; let last = 0; const send = () => { const cs = getComputedStyle(document.body); const h = Math.ceil(document.body.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom)); if (Math.abs(h - last) > 2) { last = h; parent.postMessage({ ptwHeight: h }, '*'); } }; new ResizeObserver(send).observe(document.body); addEventListener('load', send); })();
+</script>
+</body>
+</html>

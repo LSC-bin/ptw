@@ -99,10 +99,14 @@ B | 사람의 판단 | 0..10:0.5 = 3
 ::: embed 자리 뽑기 {src=exp/seat-picker.html height=520}
 :::
 
+::: embed 1인 1역 순환표 {src=exp/roles.html height=640 allow=storage}   ← 저장소 안 체험 파일이 브라우저 저장(localStorage)을 써야 할 때만
+:::
+
 ::: embed 바로 넣기 {height=300}
 <!doctype html> … HTML 한 파일 전체 …
 :::
 ```
+저장소 안 체험 파일(`src=exp/…`)은 내용 높이를 `parent.postMessage({ ptwHeight: 높이 }, '*')` 로 알려 주면 칸 높이가 내용에 맞춰집니다(`lessons/silla-ms/exp/roles.html` 맨 아래 스크립트 참고). 이때 `height=` 는 처음 높이로만 쓰입니다.
 
 ### 참여 (Supabase 사용, 연수생 화면에 몇 초 안에 반영)
 

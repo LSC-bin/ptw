@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MCP 시뮬레이터</title>
+<style>
+  :root { --ink:#111; --muted:#615d59; --line:#e6e6e6; --soft:#f6f5f4; --blue:#0075de; --ok:#1aae39; --warn:#dd5b00; --navy:#213183; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, 'Pretendard Variable', system-ui, -apple-system, 'Malgun Gothic', sans-serif; color: var(--ink); background: var(--soft); padding: 12px; font-size: 15px; }
+  h3 { margin: 0 0 8px; font-size: 14px; color: var(--muted); }
+  .reqs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
+  @media (max-width: 640px) { .reqs { grid-template-columns: 1fr; } }
+  .req { font: inherit; text-align: left; padding: 10px 12px; min-height: 56px; border-radius: 12px; border: 2px solid var(--line); background: #fff; cursor: pointer; }
+  .req.on { border-color: var(--blue); background: #eaf3fc; }
+  .req small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .stage { display: grid; grid-template-columns: 1fr auto 1fr auto 1.2fr; align-items: center; gap: 6px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+  @media (max-width: 640px) { .stage { grid-template-columns: 1fr; } .wire { transform: rotate(90deg); justify-self: center; } }
+  .node { text-align: center; padding: 10px; border-radius: 12px; background: var(--soft); font-weight: 700; }
+  .node .ic { font-size: 30px; display: block; }
+  .node.ai { background: var(--navy); color: #fff; }
+  .node.busy { animation: pulse 1s ease infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(0,117,222,.25); } }
+  .wire { font-size: 22px; color: #c9c5bf; }
+  .wire.live { color: var(--blue); }
+  .tools { display: grid; gap: 6px; }
+  .tool { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; border: 1.5px solid var(--line); background: #fff; cursor: pointer; font: inherit; text-align: left; min-height: 44px; }
+  .tool .sw { margin-left: auto; width: 40px; height: 22px; border-radius: 11px; background: #ddd; position: relative; transition: background .2s; flex: none; }
+  .tool .sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: left .2s; }
+  .tool.on { border-color: var(--ok); }
+  .tool.on .sw { background: var(--ok); }
+  .tool.on .sw::after { left: 20px; }
+  .tool.use { box-shadow: 0 0 0 3px rgba(0,117,222,.35); }
+  .row { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
+  button.primary { font: inherit; font-size: 15px; min-height: 44px; padding: 8px 20px; border-radius: 999px; border: 0; background: var(--blue); color: #fff; cursor: pointer; }
+  button.primary:disabled { opacity: .5; }
+  .log { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; min-height: 150px; display: grid; gap: 6px; align-content: start; }
+  .line { padding: 8px 10px; border-radius: 10px; background: var(--soft); animation: in .3s ease both; line-height: 1.5; }
+  .line.ai { background: #eef1fb; }
+  .line.tool { background: #f1fbf3; font-family: ui-monospace, Consolas, 'Pretendard Variable', monospace; font-size: 13px; }
+  .line.warn { background: #fff6e9; }
+  .perm { border: 2px solid var(--warn); background: #fff; border-radius: 12px; padding: 12px; animation: in .3s ease both; }
+  .perm b { display: block; margin-bottom: 6px; }
+  .perm button { font: inherit; min-height: 40px; padding: 6px 16px; border-radius: 999px; border: 1px solid var(--line); background: #fff; cursor: pointer; margin-right: 6px; }
+  .perm button.yes { background: var(--ok); color: #fff; border-color: var(--ok); }
+  @keyframes in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .hint { font-size: 13px; color: var(--muted); margin-top: 8px; }
+</style>
+</head>
+<body>
+<h3>① 부탁을 고르세요</h3>
+<div class="reqs" id="reqs"></div>
+<h3>② 연결(커넥터)을 켜고 끄세요</h3>
+<div class="stage">
+  <div class="node">👩‍🏫<span class="ic"></span>선생님</div>
+  <div class="wire" id="w1">➜</div>
+  <div class="node ai" id="ai"><span class="ic">🤖</span>AI</div>
+  <div class="wire" id="w2">⇄ MCP</div>
+  <div class="tools" id="tools"></div>
+</div>
+<div class="row"><button class="primary" id="run">③ 부탁 보내기</button></div>
+<div class="log" id="log"><div class="line">부탁을 고르고 [부탁 보내기]를 눌러 보세요. 연결을 껐다 켜면서 결과가 어떻게 달라지는지 비교해 보세요.</div></div>
+<p class="hint">MCP 는 AI 와 여러 도구를 잇는 <b>공통 단자</b>예요. 연결을 켜면 AI 가 그 도구를 직접 쓰고, <b>바꾸거나 보내는 일</b>은 실행 전에 선생님께 확인을 받습니다.</p>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const TOOLS = { cal: ['📅', '캘린더'], drive: ['📁', '드라이브'], mail: ['✉️', 'Gmail'] };
+  const on = { cal: true, drive: false, mail: false };
+  const R = [
+    { t: '다음 주 상담 가능한 빈 시간 찾아 줘', s: '읽기', need: 'cal',
+      ok: [['tool', 'calendar.list_events(다음 주 월~금)'], ['ai', '일정 12개를 확인했어요. 비는 시간: 화 15:00~17:00, 목 15:30~17:30, 금 14:00~16:00 입니다.']],
+      off: '캘린더에 연결되어 있지 않아 일정을 볼 수 없어요. 일정표를 붙여 넣어 주시면 빈 시간을 찾아 드릴게요.' },
+    { t: '수요일 15:00·15:30·16:00 상담을 캘린더에 넣어 줘', s: '쓰기 → 확인 필요', need: 'cal', write: '캘린더에 일정 3개를 새로 만들려고 해요.',
+      ok: [['tool', 'calendar.create_event × 3 (수 15:00, 15:30, 16:00 · 20분 · "학부모 상담")'], ['ai', '일정 3개를 만들었어요. 캘린더에서 확인해 보세요.']],
+      off: '캘린더에 연결되어 있지 않아 직접 넣을 수 없어요. 대신 캘린더에 붙여 넣을 일정 목록을 만들어 드릴게요.' },
+    { t: '드라이브의 "학급회의록"을 찾아 이번 달 안건 요약해 줘', s: '읽기', need: 'drive',
+      ok: [['tool', 'drive.search("학급회의록")  → 3개 찾음'], ['tool', 'drive.read("12월 학급회의록")'], ['ai', '12월 안건 요약: ① 교실 청소 구역 조정 ② 학급 문고 정리 ③ 겨울방학 전 학급 행사. 결정 사항과 담당은 표로 정리해 드릴까요?']],
+      off: '드라이브에 연결되어 있지 않아 문서를 찾을 수 없어요. 회의록 내용을 붙여 넣어 주시면 요약해 드릴게요.' },
+    { t: '현장체험학습 안내 메일을 학부모님께 보내 줘', s: '보내기 → 반드시 확인', need: 'mail', write: '학부모 28명에게 메일을 보내려고 해요. 먼저 초안을 보여 드릴게요.', danger: true,
+      ok: [['tool', 'gmail.create_draft(제목: 12/22 현장체험학습 안내)'], ['ai', '초안을 임시보관함에 저장했어요. 받는 사람·날짜·준비물을 확인하신 뒤 Gmail 에서 직접 [보내기]를 누르세요. 여러 사람에게 가는 메일은 제가 바로 보내지 않아요.']],
+      off: 'Gmail 에 연결되어 있지 않아 메일을 보낼 수 없어요. 안내 메일 본문을 써 드릴 테니 복사해서 쓰세요.' },
+  ];
+  let cur = 0, busy = false;
+  R.forEach((r, i) => { const b = document.createElement('button'); b.className = 'req'; b.innerHTML = `${r.t}<small>${r.s}</small>`; b.onclick = () => { cur = i; drawReqs(); }; $('reqs').appendChild(b); });
+  function drawReqs() { [...$('reqs').children].forEach((b, i) => b.classList.toggle('on', i === cur)); }
+  function drawTools(use) {
+    $('tools').innerHTML = '';
+    Object.entries(TOOLS).forEach(([k, [ic, n]]) => {
+      const b = document.createElement('button'); b.className = 'tool' + (on[k] ? ' on' : '') + (use === k ? ' use' : '');
+      b.innerHTML = `<span style="font-size:20px">${ic}</span>${n}<span class="sw"></span>`;
+      b.onclick = () => { if (busy) return; on[k] = !on[k]; drawTools(); };
+      $('tools').appendChild(b);
+    });
+  }
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const add = (cls, t) => { const d = document.createElement('div'); d.className = 'line ' + cls; d.textContent = t; $('log').appendChild(d); return d; };
+  function ask(text, danger) {
+    return new Promise((res) => {
+      const d = document.createElement('div'); d.className = 'perm';
+      d.innerHTML = `<b>🔐 확인 요청 ${danger ? '(여러 사람에게 보내는 작업)' : ''}</b><div style="margin-bottom:8px"></div><button class="yes">허용</button><button>거부</button>`;
+      d.querySelector('div').textContent = text;
+      const [y, n] = d.querySelectorAll('button'); y.onclick = () => { d.remove(); res(true); }; n.onclick = () => { d.remove(); res(false); };
+      $('log').appendChild(d);
+    });
+  }
+  $('run').onclick = async () => {
+    if (busy) return; busy = true; $('run').disabled = true;
+    const r = R[cur]; $('log').innerHTML = '';
+    add('', `👩‍🏫 "${r.t}"`); $('w1').classList.add('live'); $('ai').classList.add('busy'); await sleep(700);
+    if (!on[r.need]) { add('ai', '🤖 ' + r.off); add('warn', `💡 ${TOOLS[r.need][1]} 연결을 켜고 다시 보내 보세요.`); }
+    else {
+      $('w2').classList.add('live'); drawTools(r.need); add('ai', `🤖 ${TOOLS[r.need][1]} 연결로 처리할게요.`); await sleep(700);
+      let go = true;
+      if (r.write) { go = await ask(r.write, r.danger); }
+      if (!go) add('warn', '⛔ 거부했어요. 아무것도 바뀌지 않았어요.');
+      else for (const [c, t] of r.ok) { add(c, (c === 'tool' ? '🔧 ' : '🤖 ') + t); await sleep(800); }
+    }
+    $('ai').classList.remove('busy'); $('w1').classList.remove('live'); $('w2').classList.remove('live'); drawTools(); busy = false; $('run').disabled = false;
+  };
+  drawReqs(); drawTools();
+</script>
+<script>
+  // 연수 페이지에 넣었을 때 칸 높이를 내용에 맞춥니다.
+  (() => { if (parent === window) return; let last = 0; const send = () => { const cs = getComputedStyle(document.body); const h = Math.ceil(document.body.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom)); if (Math.abs(h - last) > 2) { last = h; parent.postMessage({ ptwHeight: h }, '*'); } }; new ResizeObserver(send).observe(document.body); addEventListener('load', send); })();
+</script>
+</body>
+</html>

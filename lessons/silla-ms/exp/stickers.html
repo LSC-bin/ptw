@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>칭찬 스티커판</title>
+<style>
+  :root { --ink:#111; --muted:#615d59; --line:#e6e6e6; --soft:#f6f5f4; --blue:#0075de; --ok:#1aae39; --warn:#dd5b00; --pink:#ff64c8; --r:12px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, 'Pretendard Variable', system-ui, -apple-system, 'Malgun Gothic', sans-serif; color: var(--ink); background: var(--soft); font-size: 16px; }
+  header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 14px 16px; background: #fff; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 20px; margin: 0; flex: 1; min-width: 150px; }
+  button, .btn { font: inherit; font-size: 15px; min-height: 44px; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
+  button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  button:disabled { opacity: .4; }
+  main { padding: 16px; max-width: 1100px; margin: 0 auto; }
+  .groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 14px; }
+  .g { background: #fff; border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; }
+  .g b { display: block; font-size: 13px; color: var(--muted); }
+  .g span { font-size: 24px; font-weight: 800; }
+  .g.top { border-color: var(--pink); box-shadow: inset 0 -4px 0 var(--pink); }
+  .kids { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+  .kid { position: relative; background: #fff; border: 1.5px solid var(--line); border-radius: var(--r); padding: 10px; min-height: 96px; cursor: pointer; text-align: left; font: inherit; display: flex; flex-direction: column; gap: 4px; }
+  .kid:active { transform: scale(.97); }
+  .kid .no { font-size: 18px; font-weight: 800; }
+  .kid .stars { font-size: 14px; color: var(--muted); }
+  .kid .bar { height: 8px; border-radius: 4px; background: var(--soft); overflow: hidden; margin-top: auto; }
+  .kid .bar i { display: block; height: 100%; background: var(--ok); transition: width .3s; }
+  .kid.goal { border-color: var(--ok); background: #f1fbf3; }
+  .plus { position: absolute; right: 8px; top: 4px; font-size: 22px; font-weight: 800; color: var(--ok); animation: up .7s ease forwards; pointer-events: none; }
+  .plus.minus { color: var(--warn); }
+  @keyframes up { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-24px); } }
+  .msg { min-height: 24px; margin: 10px 2px; color: var(--muted); font-size: 14px; }
+  details { background: #fff; border: 1px solid var(--line); border-radius: var(--r); padding: 12px 16px; margin-top: 14px; }
+  summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+  label { display: grid; gap: 4px; font-size: 14px; color: var(--muted); margin-top: 10px; }
+  input { font: inherit; font-size: 16px; padding: 8px 10px; border: 1px solid #ddd; border-radius: 4px; width: 100%; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .party { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; font-size: 64px; animation: fade 1.6s ease forwards; }
+  @keyframes fade { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>⭐ 칭찬 스티커판</h1>
+  <button id="mode-plus" class="on">+1 주기</button>
+  <button id="mode-minus">-1 빼기</button>
+  <button id="undo" disabled>되돌리기</button>
+</header>
+<main>
+  <div class="groups" id="groups"></div>
+  <div class="kids" id="kids"></div>
+  <div class="msg" id="msg">번호를 누르면 스티커가 하나씩 붙어요. 이름 대신 번호를 씁니다.</div>
+  <details>
+    <summary>⚙ 설정 · 백업 · 새 주 시작</summary>
+    <label>학생 수 <input id="n" type="number" min="1" max="45"></label>
+    <label>모둠 크기 (몇 명씩) <input id="gsize" type="number" min="1" max="10"></label>
+    <label>목표 스티커 수 <input id="goal" type="number" min="1" max="100"></label>
+    <div class="row">
+      <button id="apply">적용</button>
+      <button id="export">백업 받기</button>
+      <label class="btn" style="display:inline-flex;align-items:center;margin:0;color:var(--ink)">백업 불러오기<input id="import" type="file" accept="application/json" hidden></label>
+      <button id="week">새 주 시작(0으로)</button>
+    </div>
+  </details>
+</main>
+<script>
+  const KEY = 'ptw-tool-stickers-v1';
+  const $ = (id) => document.getElementById(id);
+  const DEF = { n: 24, gsize: 4, goal: 10, c: Array(24).fill(0) };
+  let S; try { S = JSON.parse(localStorage.getItem(KEY) || 'null') || structuredClone(DEF); } catch { S = structuredClone(DEF); }
+  let mode = 1, undo = [];
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+  const msg = (t) => ($('msg').textContent = t);
+  function draw() {
+    const kids = $('kids'); kids.innerHTML = '';
+    S.c.forEach((v, i) => {
+      const b = document.createElement('button');
+      b.className = 'kid' + (v >= S.goal ? ' goal' : '');
+      b.innerHTML = `<span class="no">${i + 1}번</span><span class="stars">${v >= S.goal ? '🎉 목표 달성 · ' : ''}${v}개</span><span class="bar"><i style="width:${Math.min(100, (v / S.goal) * 100)}%"></i></span>`;
+      b.onclick = () => {
+        if (mode < 0 && v <= 0) return msg(`${i + 1}번은 더 뺄 스티커가 없어요.`);
+        undo.push([i, mode]); if (undo.length > 30) undo.shift(); $('undo').disabled = false;
+        S.c[i] = Math.max(0, v + mode); save(); draw();
+        const el = kids.children[i]; const p = document.createElement('span'); p.className = 'plus' + (mode < 0 ? ' minus' : ''); p.textContent = mode > 0 ? '+1' : '-1'; el.appendChild(p);
+        if (mode > 0 && S.c[i] === S.goal) { const d = document.createElement('div'); d.className = 'party'; d.textContent = '🎉'; document.body.appendChild(d); setTimeout(() => d.remove(), 1700); msg(`${i + 1}번 목표 달성!`); }
+      };
+      kids.appendChild(b);
+    });
+    const G = []; for (let i = 0; i < S.n; i += S.gsize) G.push(S.c.slice(i, i + S.gsize).reduce((a, b) => a + b, 0));
+    const max = Math.max(...G);
+    $('groups').innerHTML = G.map((g, k) => `<div class="g ${g === max && g > 0 ? 'top' : ''}"><b>${k + 1}모둠 (${k * S.gsize + 1}~${Math.min(S.n, (k + 1) * S.gsize)}번)</b><span>${g}</span></div>`).join('');
+  }
+  function fill() { $('n').value = S.n; $('gsize').value = S.gsize; $('goal').value = S.goal; }
+  $('mode-plus').onclick = () => { mode = 1; $('mode-plus').classList.add('on'); $('mode-minus').classList.remove('on'); };
+  $('mode-minus').onclick = () => { mode = -1; $('mode-minus').classList.add('on'); $('mode-plus').classList.remove('on'); };
+  $('undo').onclick = () => { const u = undo.pop(); if (!u) return; S.c[u[0]] = Math.max(0, S.c[u[0]] - u[1]); save(); draw(); $('undo').disabled = !undo.length; msg('되돌렸어요'); };
+  $('apply').onclick = () => {
+    const n = +$('n').value, gsize = +$('gsize').value, goal = +$('goal').value;
+    if (![n, gsize, goal].every((x) => Number.isInteger(x) && x > 0)) return msg('숫자를 1 이상으로 적어 주세요.');
+    S.c = Array.from({ length: n }, (_, i) => S.c[i] || 0); Object.assign(S, { n, gsize, goal }); save(); draw(); msg('적용했어요');
+  };
+  $('week').onclick = () => { if (!confirm('모든 스티커를 0으로 만들까요? 먼저 [백업 받기]를 해 두면 안전해요.')) return; undo = []; $('undo').disabled = true; S.c = Array(S.n).fill(0); save(); draw(); msg('새 주를 시작했어요'); };
+  $('export').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })); a.download = `칭찬스티커-${new Date().toISOString().slice(0, 10)}.json`; a.click(); };
+  $('import').onchange = async (e) => { try { const v = JSON.parse(await e.target.files[0].text()); if (!Array.isArray(v.c)) throw 0; S = v; save(); fill(); draw(); msg('불러왔어요'); } catch { msg('스티커판 백업 파일이 아니에요'); } e.target.value = ''; };
+  fill(); draw();
+</script>
+<script>
+  // 연수 페이지에 넣었을 때 칸 높이를 내용에 맞춥니다.
+  (() => { if (parent === window) return; let last = 0; const send = () => { const cs = getComputedStyle(document.body); const h = Math.ceil(document.body.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom)); if (Math.abs(h - last) > 2) { last = h; parent.postMessage({ ptwHeight: h }, '*'); } }; new ResizeObserver(send).observe(document.body); addEventListener('load', send); })();
+</script>
+</body>
+</html>

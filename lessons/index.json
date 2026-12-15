@@ -42,6 +42,13 @@
   "slug": "silla-ms",
   "listed": false,
   "codeHash": "a4dcf29375e1a087d2122cfd058d65af51d3db2fc5bcc10adaf906d5f1537585",
+  "steps": 8,
+  "minutes": 120
+ },
+ {
+  "slug": "silla-ms-v1",
+  "listed": false,
+  "codeHash": "5d248390a9ebf69a4e87a71ee3d5db26c54ed2168c1ca857ddd632c3c1a2f250",
   "steps": 10,
   "minutes": 115
  },

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>모둠 나누기</title>
+<style>
+  :root { --ink:#111; --muted:#615d59; --line:#e6e6e6; --soft:#f6f5f4; --blue:#0075de; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, 'Pretendard Variable', system-ui, sans-serif; color: var(--ink); background: #fff; padding: 16px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  input[type=number] { width: 70px; font: inherit; font-size: 16px; padding: 8px; border: 1px solid #ddd; border-radius: 4px; }
+  button { font: inherit; font-size: 15px; border: 0; border-radius: 999px; padding: 10px 20px; background: var(--blue); color: #fff; cursor: pointer; }
+  button.ghost { background: var(--soft); color: var(--ink); }
+  .groups { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .g { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--soft); animation: pop .3s ease both; }
+  .g b { display: block; margin-bottom: 6px; }
+  .g span { display: inline-block; background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; margin: 2px; font-size: 14px; }
+  @keyframes pop { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+</style>
+</head>
+<body>
+  <h1>모둠 나누기</h1>
+  <p>학생 수와 모둠 수를 정하고 [나누기]를 누르세요. 이름 대신 번호를 씁니다(개인정보를 넣지 않는 예시).</p>
+  <div class="row">
+    <label>학생 수 <input type="number" id="n" value="24" min="2" max="60"></label>
+    <label>모둠 수 <input type="number" id="k" value="6" min="2" max="20"></label>
+    <button id="go" type="button">나누기</button>
+    <button id="again" class="ghost" type="button">다시</button>
+  </div>
+  <div class="groups" id="out"></div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  function split() {
+    const n = Math.max(2, Math.min(60, +$('n').value || 0));
+    const k = Math.max(2, Math.min(n, +$('k').value || 0));
+    const nums = Array.from({ length: n }, (_, i) => i + 1);
+    for (let i = nums.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [nums[i], nums[j]] = [nums[j], nums[i]]; }
+    const groups = Array.from({ length: k }, () => []);
+    nums.forEach((x, i) => groups[i % k].push(x));
+    $('out').innerHTML = '';
+    groups.forEach((g, i) => {
+      const d = document.createElement('div');
+      d.className = 'g';
+      d.style.animationDelay = i * 60 + 'ms';
+      d.innerHTML = `<b>${i + 1}모둠 (${g.length}명)</b>` + g.sort((a, b) => a - b).map((x) => `<span>${x}번</span>`).join('');
+      $('out').appendChild(d);
+    });
+  }
+  $('go').onclick = split;
+  $('again').onclick = split;
+</script>
+</body>
+</html>
