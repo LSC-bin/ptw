@@ -44,19 +44,26 @@
     cur = i;
     [...tabs.children].forEach((b, j) => { b.classList.toggle('on', j === i); b.setAttribute('aria-selected', j === i); });
     document.getElementById('hint').textContent = T[i][2] + ' 새로고침해도 기록이 남아요.';
+    lastSize = 0;
     view.src = T[i][0];
     try { sessionStorage.setItem('ptw-gallery-tab', T[i][0]); } catch (e) {}
   }
   // 안쪽 도구가 알려 주는 내용 높이에 맞춰 칸을 늘림
+  let lastSize = 0;
   addEventListener('message', (e) => {
     if (e.source !== view.contentWindow || !e.data || !e.data.ptwHeight) return;
-    view.style.height = Math.max(360, Math.min(4000, Number(e.data.ptwHeight))) + 'px';
+    const h = Math.max(360, Math.min(4000, Number(e.data.ptwHeight)));
+    const curH = parseFloat(view.style.height) || 0;
+    // 방금 바꾼 직후 다시 줄어드는 신호는 무시(늘었다 줄었다 떨리는 것 방지)
+    if (h < curH && Date.now() - lastSize < 700) return;
+    lastSize = Date.now();
+    view.style.height = h + 'px';
   });
   show(cur);
 </script>
 <script>
   // 연수 페이지에 넣었을 때 칸 높이를 내용에 맞춥니다.
-  (() => { if (parent === window) return; let last = 0; const send = () => { const cs = getComputedStyle(document.body); const h = Math.ceil(document.body.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom)); if (Math.abs(h - last) > 2) { last = h; parent.postMessage({ ptwHeight: h }, '*'); } }; new ResizeObserver(send).observe(document.body); addEventListener('load', send); })();
+  (() => { if (parent === window) return; document.documentElement.style.scrollbarGutter = 'stable'; let last = 0; const send = () => { const cs = getComputedStyle(document.body); const h = Math.ceil(document.body.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom)); if (Math.abs(h - last) > 2) { last = h; parent.postMessage({ ptwHeight: h }, '*'); } }; new ResizeObserver(send).observe(document.body); addEventListener('load', send); })();
 </script>
 </body>
 </html>
