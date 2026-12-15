@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>데이터는 어디에 남을까</title>
+<style>
+  :root { --ink:#111; --muted:#615d59; --line:#e6e6e6; --soft:#f6f5f4; --blue:#0075de; --ok:#1aae39; --warn:#dd5b00; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, 'Pretendard Variable', system-ui, -apple-system, 'Malgun Gothic', sans-serif; color: var(--ink); background: var(--soft); padding: 14px; font-size: 16px; }
+  .grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 12px; }
+  @media (max-width: 680px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  h3 { margin: 0 0 10px; font-size: 15px; }
+  .n { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--blue); color: #fff; font-size: 13px; margin-right: 6px; }
+  textarea { width: 100%; min-height: 90px; font: inherit; font-size: 16px; padding: 10px; border: 1px solid #ddd; border-radius: 4px; }
+  .status { font-size: 14px; margin: 6px 0 12px; min-height: 20px; }
+  .status.ok { color: var(--ok); } .status.bad { color: var(--warn); }
+  button, .btn { font: inherit; font-size: 15px; min-height: 44px; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .map { display: grid; gap: 8px; }
+  .box { border-radius: 12px; padding: 10px 12px; font-size: 14px; line-height: 1.5; border: 1.5px solid var(--line); }
+  .box b { display: block; font-size: 15px; }
+  .box.here { border-color: var(--ok); background: #f1fbf3; }
+  .box.no { border-color: #f3d7b0; background: #fff6e9; }
+  .tip { font-size: 13px; color: var(--muted); margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="grid">
+  <div class="card">
+    <h3><span class="n">1</span>아무 메모나 적어 보세요</h3>
+    <textarea id="memo" placeholder="예: 3번 학생 우유 당번 바꿔 주기 (실제 학생 정보는 적지 마세요)"></textarea>
+    <div class="status" id="st"></div>
+    <h3><span class="n">2</span>새로고침해도 남아 있을까?</h3>
+    <div class="row"><button class="primary" id="reload">새로고침</button></div>
+    <h3 style="margin-top:14px"><span class="n">3</span>다른 컴퓨터로 옮기려면</h3>
+    <div class="row">
+      <button id="exp">백업 파일 받기</button>
+      <label class="btn" style="display:inline-flex;align-items:center">백업 불러오기<input id="imp" type="file" accept="application/json" hidden></label>
+      <button id="clr">이 기기에서 지우기</button>
+    </div>
+  </div>
+  <div class="card">
+    <h3>지금 이 메모가 있는 곳</h3>
+    <div class="map">
+      <div class="box here"><b>✅ 이 컴퓨터의 이 브라우저</b>새로고침하거나 창을 닫았다 열어도 남아 있어요.</div>
+      <div class="box no"><b>❌ 다른 브라우저·다른 컴퓨터·시크릿 창</b>여기에는 없어요. 옮기려면 <u>백업 파일</u>로 가져가야 해요.</div>
+      <div class="box no"><b>❌ AI 회사·학교 서버·인터넷</b>어디로도 보내지 않아요. 그래서 학생 정보를 다루는 학급 도구에 알맞은 방식이에요.</div>
+      <div class="box"><b>⚠ 브라우저 기록을 지우면</b>함께 지워져요. 중요한 기록은 가끔 백업 파일을 받아 두세요.</div>
+    </div>
+    <p class="tip">AI 에게 도구를 만들 때 "<b>이 기기 브라우저에 자동 저장하고, 백업 파일 받기·불러오기를 넣어 줘</b>"라고 말하면 이 방식으로 만들어 줍니다.</p>
+  </div>
+</div>
+<script>
+  const KEY = 'ptw-tool-storage-demo';
+  const $ = (id) => document.getElementById(id);
+  let ok = true;
+  try { $('memo').value = localStorage.getItem(KEY) || ''; } catch { ok = false; }
+  const st = (t, good) => { $('st').textContent = t; $('st').className = 'status ' + (good ? 'ok' : 'bad'); };
+  if (!ok) st('이 화면에서는 브라우저 저장이 막혀 있어요. 체험 상자 위 [새 창]으로 열어 보세요.', false);
+  else if ($('memo').value) st('✓ 이 브라우저에 저장돼 있던 메모를 불러왔어요.', true);
+  $('memo').oninput = () => { try { localStorage.setItem(KEY, $('memo').value); st('✓ 이 기기에 자동 저장됨 · ' + new Date().toLocaleTimeString('ko-KR'), true); } catch { st('저장할 수 없어요', false); } };
+  $('reload').onclick = () => location.reload();
+  $('exp').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ memo: $('memo').value, savedAt: new Date().toISOString() })], { type: 'application/json' })); a.download = '메모-백업.json'; a.click(); st('백업 파일을 받았어요. 다른 컴퓨터에서 [백업 불러오기]로 넣으면 돼요.', true); };
+  $('imp').onchange = async (e) => { try { const v = JSON.parse(await e.target.files[0].text()); if (typeof v.memo !== 'string') throw 0; $('memo').value = v.memo; $('memo').oninput(); st('✓ 백업 파일에서 불러왔어요.', true); } catch { st('메모 백업 파일이 아니에요', false); } e.target.value = ''; };
+  $('clr').onclick = () => { if (!confirm('이 기기에 저장된 메모를 지울까요?')) return; try { localStorage.removeItem(KEY); } catch {} $('memo').value = ''; st('지웠어요. 새로고침해도 비어 있어요.', true); };
+</script>
+<script>
+  // 연수 페이지에 넣었을 때 칸 높이를 내용에 맞춥니다.
+  (() => { if (parent === window) return; let last = 0; const send = () => { const cs = getComputedStyle(document.body); const h = Math.ceil(document.body.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom)); if (Math.abs(h - last) > 2) { last = h; parent.postMessage({ ptwHeight: h }, '*'); } }; new ResizeObserver(send).observe(document.body); addEventListener('load', send); })();
+</script>
+</body>
+</html>

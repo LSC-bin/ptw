@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>학급 대시보드</title>
+<style>
+  :root { --ink:#111; --muted:#615d59; --line:#e6e6e6; --soft:#f6f5f4; --blue:#0075de; --ok:#1aae39; --warn:#dd5b00; --r:14px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, 'Pretendard Variable', system-ui, -apple-system, 'Malgun Gothic', sans-serif; color: var(--ink); background: var(--soft); font-size: 16px; }
+  .wrap { padding: 14px; display: grid; gap: 12px; grid-template-columns: 1.2fr 1fr; grid-auto-rows: min-content; max-width: 1200px; margin: 0 auto; }
+  @media (max-width: 720px) { .wrap { grid-template-columns: 1fr; } }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: var(--r); padding: 16px 18px; }
+  .card h2 { margin: 0 0 10px; font-size: 14px; color: var(--muted); font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+  .clock { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: #213183; color: #fff; border: 0; }
+  .clock .t { font-size: clamp(40px, 8vw, 72px); font-weight: 800; letter-spacing: -2px; font-variant-numeric: tabular-nums; }
+  .clock .d { font-size: clamp(16px, 2.4vw, 22px); opacity: .9; }
+  .clock .now { font-size: clamp(18px, 2.6vw, 26px); font-weight: 700; background: rgba(255,255,255,.12); padding: 8px 16px; border-radius: 999px; }
+  table { width: 100%; border-collapse: collapse; font-size: 17px; }
+  td { padding: 9px 8px; border-bottom: 1px solid var(--line); }
+  td:first-child { color: var(--muted); width: 64px; }
+  td:last-child { text-align: right; color: var(--muted); font-size: 14px; }
+  tr.cur td { background: #eaf3fc; font-weight: 700; color: var(--ink); }
+  tr.done td { color: #b8b4ae; }
+  .todo { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .todo li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--soft); font-size: 17px; }
+  .todo li.done span { text-decoration: line-through; color: #b8b4ae; }
+  .todo input[type=checkbox] { width: 24px; height: 24px; accent-color: var(--ok); }
+  .todo .x { margin-left: auto; border: 0; background: none; color: var(--muted); font-size: 18px; cursor: pointer; min-height: 32px; }
+  form.add { display: flex; gap: 6px; margin-top: 10px; }
+  input[type=text], textarea { font: inherit; font-size: 16px; padding: 8px 10px; border: 1px solid #ddd; border-radius: 4px; width: 100%; }
+  button { font: inherit; font-size: 15px; min-height: 44px; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  button.primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .notice { font-size: clamp(20px, 3vw, 30px); font-weight: 700; line-height: 1.35; min-height: 44px; outline: none; border-radius: 8px; padding: 4px; }
+  .notice:focus { background: #fffbe6; }
+  .timer .big { font-size: clamp(48px, 9vw, 88px); font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; letter-spacing: -2px; }
+  .timer.end .big { color: var(--warn); animation: blink .6s ease 4; }
+  @keyframes blink { 50% { opacity: .2; } }
+  .presets { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+  .empty { color: var(--muted); font-size: 15px; padding: 6px 2px; }
+  .sm { min-height: 32px; padding: 2px 10px; font-size: 13px; }
+  dialog { border: 1px solid var(--line); border-radius: 14px; max-width: 520px; width: 92vw; }
+  dialog textarea { min-height: 220px; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section class="card clock"><div><div class="t" id="t">--:--</div><div class="d" id="d"></div></div><div class="now" id="now">-</div></section>
+  <section class="card"><h2>오늘 시간표 <button class="sm" id="edit">시간표 고치기</button></h2><table id="tt"></table></section>
+  <section class="card"><h2>오늘 할 일 <span id="cnt"></span></h2><ul class="todo" id="todo"></ul><form class="add" id="add"><input type="text" id="newtodo" maxlength="60" placeholder="예: 가정통신문 걷기"><button class="primary">추가</button></form></section>
+  <section class="card"><h2>알림 (눌러서 고치기)</h2><div class="notice" id="notice" contenteditable="true"></div></section>
+  <section class="card timer" id="timer"><h2>타이머</h2><div class="big" id="tbig">05:00</div><div class="presets"><button data-m="1">1분</button><button data-m="3">3분</button><button data-m="5">5분</button><button data-m="10">10분</button><button class="primary" id="go">시작</button><button id="stop">멈춤</button></div></section>
+</div>
+<dialog id="dlg"><h3 style="margin-top:0">요일별 시간표</h3><p style="color:var(--muted);font-size:14px;margin:0 0 8px">한 줄에 한 요일: <b>월: 국어, 수학, 영어 …</b> / 마지막 줄은 교시 시각: <b>시각: 09:00, 09:55 …</b></p><textarea id="ttx"></textarea><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button id="cancel">취소</button><button class="primary" id="ok">저장</button></div></dialog>
+<script>
+  const KEY = 'ptw-tool-dash-v1';
+  const $ = (id) => document.getElementById(id);
+  const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
+  const DEF = {
+    tt: { 월: ['국어', '수학', '영어', '과학', '체육', '창체'], 화: ['수학', '사회', '국어', '음악', '영어', '자율'], 수: ['과학', '영어', '수학', '미술', '미술', ''], 목: ['사회', '국어', '체육', '수학', '기술', '정보'], 금: ['영어', '과학', '국어', '도덕', '동아리', '동아리'] },
+    times: ['09:00', '09:55', '10:50', '11:45', '13:30', '14:25', '15:20'],
+    todo: [{ t: '가정통신문 걷기', d: false }, { t: '우유 급식 확인', d: false }],
+    notice: '내일은 현장체험학습! 8시 40분까지 정문 앞 집합',
+  };
+  let S;
+  try { S = JSON.parse(localStorage.getItem(KEY) || 'null') || structuredClone(DEF); } catch { S = structuredClone(DEF); }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+  const mins = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
+
+  function tick() {
+    const n = new Date();
+    $('t').textContent = `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`;
+    $('d').textContent = `${n.getMonth() + 1}월 ${n.getDate()}일 ${DAYS[n.getDay()]}요일`;
+    const day = S.tt[DAYS[n.getDay()]] || [];
+    const nowM = n.getHours() * 60 + n.getMinutes();
+    let cur = -1;
+    S.times.forEach((t, i) => { if (i < day.length && nowM >= mins(t) && nowM < mins(t) + 45) cur = i; });
+    $('now').textContent = !day.length ? '오늘은 수업이 없어요' : cur >= 0 ? `지금 ${cur + 1}교시 · ${day[cur] || '-'}` : nowM < mins(S.times[0]) ? '수업 전' : nowM > mins(S.times[Math.min(day.length, S.times.length) - 1] || '23:59') + 45 ? '오늘 수업 끝 👋' : '쉬는 시간';
+    $('tt').innerHTML = day.length ? day.map((s, i) => `<tr class="${i === cur ? 'cur' : nowM >= mins(S.times[i] || '23:59') + 45 ? 'done' : ''}"><td>${i + 1}교시</td><td>${s || '-'}</td><td>${S.times[i] || ''}</td></tr>`).join('') : '<tr><td colspan="3" class="empty">오늘은 시간표가 없어요. [시간표 고치기]로 넣을 수 있어요.</td></tr>';
+  }
+  function drawTodo() {
+    const ul = $('todo');
+    ul.innerHTML = '';
+    if (!S.todo.length) ul.innerHTML = '<li class="empty" style="background:none">할 일이 없어요. 아래에 적어 추가하세요.</li>';
+    S.todo.forEach((x, i) => {
+      const li = document.createElement('li');
+      li.className = x.d ? 'done' : '';
+      li.innerHTML = `<input type="checkbox" ${x.d ? 'checked' : ''} aria-label="했어요"><span></span><button class="x" aria-label="지우기">✕</button>`;
+      li.querySelector('span').textContent = x.t;
+      li.querySelector('input').onchange = (e) => { x.d = e.target.checked; save(); drawTodo(); };
+      li.querySelector('.x').onclick = () => { S.todo.splice(i, 1); save(); drawTodo(); };
+      ul.appendChild(li);
+    });
+    $('cnt').textContent = S.todo.length ? `${S.todo.filter((x) => x.d).length} / ${S.todo.length}` : '';
+  }
+  $('add').onsubmit = (e) => { e.preventDefault(); const t = $('newtodo').value.trim(); if (!t) return; S.todo.push({ t, d: false }); $('newtodo').value = ''; save(); drawTodo(); };
+  $('notice').textContent = S.notice;
+  $('notice').oninput = () => { S.notice = $('notice').textContent.slice(0, 120); save(); };
+
+  // 타이머
+  let total = 300, end = null, left = 300, h = null;
+  const showT = () => { const s = Math.max(0, Math.round(left)); $('tbig').textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
+  document.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => { clearInterval(h); end = null; total = left = b.dataset.m * 60; $('timer').classList.remove('end'); showT(); }));
+  $('go').onclick = () => { if (end) return; end = Date.now() + left * 1000; $('timer').classList.remove('end'); h = setInterval(() => { left = (end - Date.now()) / 1000; if (left <= 0) { left = 0; clearInterval(h); end = null; $('timer').classList.add('end'); } showT(); }, 200); };
+  $('stop').onclick = () => { clearInterval(h); end = null; showT(); };
+
+  // 시간표 고치기
+  $('edit').onclick = () => { $('ttx').value = ['월', '화', '수', '목', '금'].map((d) => `${d}: ${(S.tt[d] || []).join(', ')}`).join('\n') + `\n시각: ${S.times.join(', ')}`; $('dlg').showModal(); };
+  $('cancel').onclick = () => $('dlg').close();
+  $('ok').onclick = () => {
+    const tt = {}; let times = S.times;
+    for (const line of $('ttx').value.split('\n')) {
+      const m = line.match(/^\s*(월|화|수|목|금|시각)\s*:\s*(.*)$/); if (!m) continue;
+      const items = m[2].split(',').map((x) => x.trim());
+      if (m[1] === '시각') { if (items.some((t) => !/^\d{1,2}:\d{2}$/.test(t))) return alert('시각은 09:00 처럼 적어 주세요.'); times = items; } else tt[m[1]] = items;
+    }
+    S.tt = tt; S.times = times; save(); $('dlg').close(); tick();
+  };
+  tick(); setInterval(tick, 15000); drawTodo(); showT();
+</script>
+<script>
+  // 연수 페이지에 넣었을 때 칸 높이를 내용에 맞춥니다.
+  (() => { if (parent === window) return; let last = 0; const send = () => { const cs = getComputedStyle(document.body); const h = Math.ceil(document.body.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom)); if (Math.abs(h - last) > 2) { last = h; parent.postMessage({ ptwHeight: h }, '*'); } }; new ResizeObserver(send).observe(document.body); addEventListener('load', send); })();
+</script>
+</body>
+</html>

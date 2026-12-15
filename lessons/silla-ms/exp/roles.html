@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1인 1역 순환표</title>
+<style>
+  :root { --ink:#111; --muted:#615d59; --line:#e6e6e6; --soft:#f6f5f4; --blue:#0075de; --ok:#1aae39; --warn:#dd5b00; --r:12px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, 'Pretendard Variable', system-ui, -apple-system, 'Malgun Gothic', sans-serif; color: var(--ink); background: var(--soft); font-size: 16px; }
+  header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 14px 16px; background: #fff; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2; }
+  h1 { font-size: 20px; margin: 0; flex: 1; min-width: 160px; }
+  .week { display: flex; align-items: center; gap: 6px; }
+  .week b { font-size: 18px; min-width: 110px; text-align: center; }
+  button, .btn { font: inherit; font-size: 15px; min-height: 44px; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+  button.ghost { background: transparent; border-color: transparent; }
+  button:disabled { opacity: .4; }
+  main { padding: 16px; max-width: 1100px; margin: 0 auto; }
+  .note { background: #fff6e9; border: 1px solid #f3d7b0; color: #793400; padding: 10px 14px; border-radius: var(--r); margin-bottom: 12px; font-size: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+  .cell { background: #fff; border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; position: relative; }
+  .cell .no { font-size: 13px; color: var(--muted); font-weight: 600; }
+  .cell .name { font-size: 18px; font-weight: 700; }
+  .cell .role { font-size: 17px; color: var(--blue); font-weight: 600; }
+  .cell.rest .role { color: var(--muted); font-weight: 500; }
+  .cell.absent { background: #fff6e9; border-color: #f3d7b0; }
+  .cell.absent .role { color: var(--warn); }
+  .cell .abs { position: absolute; top: 8px; right: 8px; min-height: 30px; padding: 2px 10px; font-size: 12px; }
+  .empty { text-align: center; padding: 40px 16px; background: #fff; border: 1px dashed var(--line); border-radius: var(--r); color: var(--muted); }
+  details { background: #fff; border: 1px solid var(--line); border-radius: var(--r); padding: 12px 16px; margin-top: 14px; }
+  summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+  label { display: grid; gap: 4px; font-size: 14px; color: var(--muted); margin-top: 10px; }
+  input, textarea { font: inherit; font-size: 16px; padding: 8px 10px; border: 1px solid #ddd; border-radius: 4px; width: 100%; }
+  textarea { min-height: 110px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .err { color: var(--warn); font-size: 14px; min-height: 20px; }
+  .toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #111; color: #fff; padding: 10px 18px; border-radius: 999px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  body.tv .cell .name { font-size: 26px; } body.tv .cell .role { font-size: 24px; } body.tv .grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+  @media print { header button, details, .note, .abs { display: none !important; } body { background: #fff; } .cell { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🧹 1인 1역 순환표</h1>
+  <div class="week"><button id="prev" aria-label="지난주">◀</button><b id="wk"></b><button id="next" aria-label="다음 주">▶</button></div>
+  <button id="today" class="ghost">이번 주로</button>
+  <button id="tv">크게 보기</button>
+  <button id="print">인쇄</button>
+</header>
+<main>
+  <div class="note" id="nostore" hidden>이 화면에서는 저장되지 않아요. 체험 상자 위쪽 [새 창]으로 열면 이 기기에 자동 저장됩니다.</div>
+  <div id="board"></div>
+  <details id="setup">
+    <summary>⚙ 설정 · 백업</summary>
+    <label>학생 수 <input id="n" type="number" min="1" max="45" inputmode="numeric"></label>
+    <label>역할 (한 줄에 하나) <textarea id="roles"></textarea></label>
+    <label>학생 이름 (선택 · 번호 순서로 한 줄에 하나 · 이 기기에만 저장)<textarea id="names" placeholder="비워 두면 번호로 보여요"></textarea></label>
+    <label>순환 시작 주(월요일) <input id="start" type="date"></label>
+    <div class="err" id="err" role="alert"></div>
+    <div class="row">
+      <button class="primary" id="save">설정 저장</button>
+      <button id="sample">예시 데이터 넣기</button>
+      <button id="export">백업 파일 받기</button>
+      <label class="btn" style="display:inline-flex;align-items:center;margin:0;color:var(--ink)">백업 불러오기<input id="import" type="file" accept="application/json" hidden></label>
+      <button id="reset">처음부터</button>
+      <button id="undo" disabled>되돌리기</button>
+    </div>
+  </details>
+</main>
+<div class="toast" id="toast"></div>
+<script>
+  // ── 저장(이 기기 브라우저) ─────────────────────
+  const KEY = 'ptw-tool-roles-v1';
+  let canStore = true;
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { canStore = false; return null; } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { canStore = false; } document.getElementById('nostore').hidden = canStore; };
+  const SAMPLE = { n: 24, roles: ['칠판 정리', '우유 당번', '창문 열고 닫기', '분리수거', '학습지 나눠 주기', '식물 물 주기', '전등·전원 끄기', '청소함 정리', '책상 줄 맞추기', '게시판 관리', '알림장 확인', '출석부 전달'], names: [], start: monday(new Date()).toISOString().slice(0, 10), absent: {} };
+  let S = load() || null;
+  let undoSnap = null;
+  let offset = 0; // 이번 주로부터 몇 주 떨어진 주를 보는지
+
+  function monday(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
+  function weekIndex() { if (!S) return 0; const w = Math.round((monday(new Date()) - monday(new Date(S.start))) / 6048e5); return w + offset; }
+  function fmt(d) { return `${d.getMonth() + 1}/${d.getDate()}`; }
+  const $ = (id) => document.getElementById(id);
+  function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 1800); }
+
+  // ── 순환 규칙: 학생 i 의 이번 주 역할 = 역할[(i + 주차) mod 학생 수], 역할보다 학생이 많으면 나머지는 '쉬는 주' ──
+  function render() {
+    const board = $('board');
+    $('nostore').hidden = canStore;
+    if (!S) {
+      $('wk').textContent = '설정 필요';
+      board.innerHTML = '<div class="empty"><p style="font-size:18px;margin:0 0 8px">아직 학급 정보가 없어요.</p><p style="margin:0 0 14px">아래 ⚙ 설정에서 학생 수와 역할을 넣거나, 예시로 시작해 보세요.</p><button class="primary" id="go-sample">예시 데이터 넣기</button></div>';
+      $('go-sample').onclick = () => useSample();
+      $('setup').open = true;
+      return;
+    }
+    const w = weekIndex();
+    const mon = new Date(monday(new Date(S.start)).getTime() + w * 6048e5);
+    $('wk').textContent = `${w + 1}주차 (${fmt(mon)}~)`;
+    const absent = S.absent[w] || {};
+    board.innerHTML = '';
+    const grid = document.createElement('div');
+    grid.className = 'grid';
+    for (let i = 0; i < S.n; i++) {
+      const k = (((i + w) % S.n) + S.n) % S.n;
+      const role = S.roles[k];
+      const cell = document.createElement('div');
+      const isAbs = !!absent[i];
+      cell.className = 'cell' + (role ? '' : ' rest') + (isAbs ? ' absent' : '');
+      const name = S.names[i] ? S.names[i] : `${i + 1}번`;
+      cell.innerHTML = `<span class="no">${i + 1}번</span><span class="name"></span><span class="role"></span>`;
+      cell.querySelector('.name').textContent = S.names[i] ? name : '';
+      cell.querySelector('.role').textContent = isAbs ? (role ? `결석 · ${role} → 선생님이 맡길 사람 정하기` : '결석') : role || '이번 주 쉬어요';
+      const b = document.createElement('button');
+      b.className = 'abs';
+      b.textContent = isAbs ? '출석으로' : '결석';
+      b.onclick = () => { S.absent[w] = S.absent[w] || {}; if (isAbs) delete S.absent[w][i]; else S.absent[w][i] = true; save(); render(); };
+      cell.appendChild(b);
+      grid.appendChild(cell);
+    }
+    board.appendChild(grid);
+  }
+
+  function fillForm() {
+    const s = S || SAMPLE;
+    $('n').value = s.n; $('roles').value = s.roles.join('\n'); $('names').value = (S ? S.names : []).join('\n'); $('start').value = s.start;
+  }
+  function readForm() {
+    const n = Number($('n').value);
+    if (!Number.isInteger(n) || n < 1 || n > 45) throw new Error('학생 수는 1~45 사이의 숫자로 적어 주세요.');
+    const roles = $('roles').value.split('\n').map((x) => x.trim()).filter(Boolean);
+    if (!roles.length) throw new Error('역할을 한 개 이상 적어 주세요.');
+    if (roles.length > n) throw new Error(`역할(${roles.length}개)이 학생 수(${n}명)보다 많아요. 역할을 줄이거나 학생 수를 늘려 주세요.`);
+    if (!$('start').value) throw new Error('순환 시작 주를 골라 주세요.');
+    const names = $('names').value.split('\n').map((x) => x.trim()).slice(0, n);
+    return { n, roles, names, start: $('start').value, absent: S ? S.absent : {} };
+  }
+  function snapshot() { undoSnap = S ? JSON.stringify(S) : 'null'; $('undo').disabled = false; }
+  function useSample() { snapshot(); S = JSON.parse(JSON.stringify(SAMPLE)); offset = 0; save(); fillForm(); render(); toast('예시 데이터를 넣었어요'); }
+
+  $('save').onclick = () => { try { const v = readForm(); snapshot(); S = v; save(); $('err').textContent = ''; render(); toast('저장했어요'); } catch (e) { $('err').textContent = e.message; } };
+  $('sample').onclick = useSample;
+  $('reset').onclick = () => { if (!confirm('학급 정보와 결석 기록을 모두 지울까요? [되돌리기]로 한 번 되돌릴 수 있어요.')) return; snapshot(); S = null; try { localStorage.removeItem(KEY); } catch {} fillForm(); render(); toast('지웠어요'); };
+  $('undo').onclick = () => { S = JSON.parse(undoSnap); undoSnap = null; $('undo').disabled = true; save(); fillForm(); render(); toast('되돌렸어요'); };
+  $('export').onclick = () => { if (!S) return toast('저장할 내용이 없어요'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' })); a.download = '1인1역-백업.json'; a.click(); };
+  $('import').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { const v = JSON.parse(await f.text()); if (!v || !Number.isInteger(v.n) || !Array.isArray(v.roles)) throw 0; snapshot(); S = { n: v.n, roles: v.roles, names: v.names || [], start: v.start, absent: v.absent || {} }; save(); fillForm(); render(); toast('불러왔어요'); } catch { toast('이 파일은 1인 1역 백업 파일이 아니에요'); } e.target.value = ''; };
+  $('prev').onclick = () => { offset--; render(); };
+  $('next').onclick = () => { offset++; render(); };
+  $('today').onclick = () => { offset = 0; render(); };
+  $('tv').onclick = () => { document.body.classList.toggle('tv'); $('tv').textContent = document.body.classList.contains('tv') ? '보통 크기' : '크게 보기'; };
+  $('print').onclick = () => print();
+  fillForm();
+  render();
+</script>
+<script>
+  // 연수 페이지에 넣었을 때 칸 높이를 내용에 맞춥니다.
+  (() => { if (parent === window) return; let last = 0; const send = () => { const cs = getComputedStyle(document.body); const h = Math.ceil(document.body.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom)); if (Math.abs(h - last) > 2) { last = h; parent.postMessage({ ptwHeight: h }, '*'); } }; new ResizeObserver(send).observe(document.body); addEventListener('load', send); })();
+</script>
+</body>
+</html>

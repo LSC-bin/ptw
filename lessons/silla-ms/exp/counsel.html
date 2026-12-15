@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>상담 예약표</title>
+<style>
+  :root { --ink:#111; --muted:#615d59; --line:#e6e6e6; --soft:#f6f5f4; --blue:#0075de; --ok:#1aae39; --warn:#dd5b00; --r:12px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, 'Pretendard Variable', system-ui, -apple-system, 'Malgun Gothic', sans-serif; color: var(--ink); background: var(--soft); font-size: 16px; }
+  header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 14px 16px; background: #fff; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 20px; margin: 0; flex: 1; min-width: 150px; }
+  button, .btn { font: inherit; font-size: 15px; min-height: 44px; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+  button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  main { padding: 16px; max-width: 1100px; margin: 0 auto; }
+  .set { background: #fff; border: 1px solid var(--line); border-radius: var(--r); padding: 12px 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 12px; align-items: end; }
+  label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+  input { font: inherit; font-size: 16px; padding: 8px 10px; border: 1px solid #ddd; border-radius: 4px; width: 100%; min-height: 44px; }
+  .days { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); margin-top: 14px; }
+  .day { background: #fff; border: 1px solid var(--line); border-radius: var(--r); padding: 12px; }
+  .day h3 { margin: 0 0 8px; font-size: 16px; }
+  .slot { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; font: inherit; font-size: 15px; min-height: 44px; padding: 6px 10px; margin-bottom: 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--soft); cursor: pointer; }
+  .slot b { min-width: 52px; font-variant-numeric: tabular-nums; }
+  .slot.booked { background: #eaf3fc; border-color: #b9d6f2; }
+  .slot.booked span { font-weight: 600; }
+  .slot span { color: var(--muted); }
+  .msg { min-height: 24px; margin: 10px 2px; font-size: 14px; }
+  .msg.bad { color: var(--warn); }
+  .sum { font-size: 14px; color: var(--muted); margin-top: 10px; }
+  @media print { header, .set, .msg { display: none !important; } body { background: #fff; } .day { break-inside: avoid; } body.parent .slot.booked { display: none; } body.parent .slot span { display: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🗓 학부모 상담 예약표</h1>
+  <button id="print-t">교사용 인쇄</button>
+  <button id="print-p">안내용 인쇄(빈 시간만)</button>
+  <button id="export">백업 받기</button>
+  <label class="btn" style="display:inline-flex;align-items:center;color:var(--ink);font-size:15px">불러오기<input id="import" type="file" accept="application/json" hidden></label>
+</header>
+<main>
+  <div class="set">
+    <label>시작 날짜 <input id="from" type="date"></label>
+    <label>끝 날짜 <input id="to" type="date"></label>
+    <label>시작 시각 <input id="t1" type="time"></label>
+    <label>끝 시각 <input id="t2" type="time"></label>
+    <label>한 상담 (분) <input id="len" type="number" min="5" max="120"></label>
+    <label>쉬는 시간 (분) <input id="gap" type="number" min="0" max="60"></label>
+    <label style="display:flex;align-items:center;gap:8px;color:var(--ink);font-size:15px"><input id="wk" type="checkbox" style="width:22px;height:22px;min-height:0"> 주말 빼기</label>
+    <button class="primary" id="make">시간표 만들기</button>
+  </div>
+  <div class="msg" id="msg">칸을 누르면 학생 번호로 예약을 적고, 다시 누르면 비웁니다. 상담 내용은 적지 않습니다.</div>
+  <div class="days" id="days"></div>
+  <div class="sum" id="sum"></div>
+</main>
+<script>
+  const KEY = 'ptw-tool-counsel-v1';
+  const $ = (id) => document.getElementById(id);
+  const iso = (d) => d.toISOString().slice(0, 10);
+  const today = new Date(); const nextMon = new Date(today); nextMon.setDate(today.getDate() + ((8 - today.getDay()) % 7 || 7));
+  const fri = new Date(nextMon); fri.setDate(nextMon.getDate() + 4);
+  const DEF = { from: iso(nextMon), to: iso(fri), t1: '15:00', t2: '17:30', len: 20, gap: 10, wk: true, book: {} };
+  let S; try { S = JSON.parse(localStorage.getItem(KEY) || 'null') || structuredClone(DEF); } catch { S = structuredClone(DEF); }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+  const msg = (t, bad) => { $('msg').textContent = t; $('msg').className = 'msg' + (bad ? ' bad' : ''); };
+  const toM = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+  const toT = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const DN = ['일', '월', '화', '수', '목', '금', '토'];
+  function slots() {
+    const out = [];
+    for (let d = new Date(S.from); d <= new Date(S.to); d.setDate(d.getDate() + 1)) {
+      if (S.wk && (d.getDay() === 0 || d.getDay() === 6)) continue;
+      const list = []; for (let m = toM(S.t1); m + S.len <= toM(S.t2); m += S.len + S.gap) list.push(toT(m));
+      out.push({ date: iso(d), label: `${d.getMonth() + 1}/${d.getDate()} (${DN[d.getDay()]})`, list });
+    }
+    return out;
+  }
+  function draw() {
+    const all = slots(); const box = $('days'); box.innerHTML = '';
+    if (!all.length) { box.innerHTML = '<div class="day">만들 날짜가 없어요. 날짜와 주말 설정을 확인해 주세요.</div>'; $('sum').textContent = ''; return; }
+    let n = 0, b = 0;
+    all.forEach((day) => {
+      const el = document.createElement('div'); el.className = 'day'; el.innerHTML = `<h3>${day.label}</h3>`;
+      if (!day.list.length) el.innerHTML += '<div class="sum">이 시간 설정으로는 칸이 없어요.</div>';
+      day.list.forEach((t) => {
+        n++; const k = day.date + ' ' + t; const who = S.book[k]; if (who) b++;
+        const s = document.createElement('button'); s.className = 'slot' + (who ? ' booked' : ''); s.innerHTML = `<b>${t}</b><span></span>`;
+        s.querySelector('span').textContent = who ? `${who}번 보호자` : '비어 있음';
+        s.onclick = () => {
+          if (who) { if (confirm(`${t} ${who}번 예약을 비울까요?`)) { delete S.book[k]; save(); draw(); } return; }
+          const v = prompt(`${day.label} ${t} — 학생 번호를 적어 주세요 (이름·상담 내용은 적지 않아요)`); if (v == null) return;
+          const no = Number(v.trim()); if (!Number.isInteger(no) || no < 1 || no > 45) return msg('번호는 1~45 사이 숫자로 적어 주세요.', true);
+          const dup = Object.entries(S.book).find(([, x]) => x === no); if (dup && !confirm(`${no}번은 이미 ${dup[0]}에 예약돼 있어요. 하나 더 넣을까요?`)) return;
+          S.book[k] = no; save(); draw(); msg(`${day.label} ${t} 에 ${no}번을 넣었어요.`);
+        };
+        el.appendChild(s);
+      });
+      box.appendChild(el);
+    });
+    $('sum').textContent = `전체 ${n}칸 중 ${b}칸 예약 · 남은 칸 ${n - b}`;
+  }
+  function fill() { ['from', 'to', 't1', 't2', 'len', 'gap'].forEach((k) => ($(k).value = S[k])); $('wk').checked = S.wk; }
+  $('make').onclick = () => {
+    const v = { from: $('from').value, to: $('to').value, t1: $('t1').value, t2: $('t2').value, len: +$('len').value, gap: +$('gap').value, wk: $('wk').checked };
+    if (!v.from || !v.to || v.to < v.from) return msg('끝 날짜가 시작 날짜보다 앞서지 않게 골라 주세요.', true);
+    if ((new Date(v.to) - new Date(v.from)) / 864e5 > 30) return msg('기간은 한 달 이내로 잡아 주세요.', true);
+    if (!v.t1 || !v.t2 || toM(v.t2) <= toM(v.t1)) return msg('끝 시각이 시작 시각보다 늦어야 해요.', true);
+    if (!(v.len >= 5)) return msg('한 상담 시간은 5분 이상이어야 해요.', true);
+    if (Object.keys(S.book).length && !confirm('시간표를 새로 만들면 맞지 않는 예약은 사라질 수 있어요. 계속할까요?')) return;
+    Object.assign(S, v); save(); draw(); msg('시간표를 만들었어요.');
+  };
+  $('print-t').onclick = () => { document.body.classList.remove('parent'); print(); };
+  $('print-p').onclick = () => { document.body.classList.add('parent'); print(); setTimeout(() => document.body.classList.remove('parent'), 500); };
+  $('export').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })); a.download = '상담예약-백업.json'; a.click(); };
+  $('import').onchange = async (e) => { try { const v = JSON.parse(await e.target.files[0].text()); if (!v.from || !v.book) throw 0; S = v; save(); fill(); draw(); msg('불러왔어요'); } catch { msg('상담 예약표 백업 파일이 아니에요', true); } e.target.value = ''; };
+  fill(); draw();
+</script>
+<script>
+  // 연수 페이지에 넣었을 때 칸 높이를 내용에 맞춥니다.
+  (() => { if (parent === window) return; let last = 0; const send = () => { const cs = getComputedStyle(document.body); const h = Math.ceil(document.body.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom)); if (Math.abs(h - last) > 2) { last = h; parent.postMessage({ ptwHeight: h }, '*'); } }; new ResizeObserver(send).observe(document.body); addEventListener('load', send); })();
+</script>
+</body>
+</html>

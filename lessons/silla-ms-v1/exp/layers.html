@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HTML · CSS · JavaScript 한 겹씩</title>
+<style>
+  :root { --ink:#111; --muted:#615d59; --line:#e6e6e6; --soft:#f6f5f4; --html:#dd5b00; --css:#0075de; --js:#1aae39; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; font-family: Inter, 'Pretendard Variable', system-ui, sans-serif; color: var(--ink); background: var(--soft); display: flex; flex-direction: column; }
+  .bar { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; padding: 16px 12px 6px; }
+  .bar button { font: inherit; font-size: 16px; font-weight: 600; padding: 12px 20px; border-radius: 999px; border: 2px solid var(--line); background: #fff; color: var(--muted); cursor: pointer; transition: all .2s; }
+  .bar button .n { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--line); color: #fff; font-size: 13px; margin-right: 6px; transition: background .2s; }
+  .bar button[data-s="1"].on { border-color: var(--html); color: var(--html); }
+  .bar button[data-s="2"].on { border-color: var(--css); color: var(--css); }
+  .bar button[data-s="3"].on { border-color: var(--js); color: var(--js); }
+  .bar button[data-s="1"].on .n { background: var(--html); }
+  .bar button[data-s="2"].on .n { background: var(--css); }
+  .bar button[data-s="3"].on .n { background: var(--js); }
+  .bar button[data-s].cur { color: #fff; }
+  .bar button[data-s="1"].cur { background: var(--html); }
+  .bar button[data-s="2"].cur { background: var(--css); }
+  .bar button[data-s="3"].cur { background: var(--js); }
+  .bar button.cur .n { background: rgba(255,255,255,.3); }
+  .say { text-align: center; font-size: 16px; color: var(--ink); margin: 6px 16px 12px; min-height: 24px; line-height: 1.5; }
+  .say b { font-weight: 700; }
+  .stage { flex: 1; margin: 0 16px 16px; border-radius: 16px; background: #fff; border: 1px solid var(--line); display: grid; place-items: center; padding: 20px; min-height: 340px; position: relative; overflow: hidden; }
+  .tag { position: absolute; left: 14px; top: 12px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  #view { width: 100%; }
+</style>
+</head>
+<body>
+  <div class="bar">
+    <button type="button" data-s="1"><span class="n">1</span>HTML 만</button>
+    <button type="button" data-s="2"><span class="n">2</span>+ CSS</button>
+    <button type="button" data-s="3"><span class="n">3</span>+ JavaScript</button>
+  </div>
+  <p class="say" id="say"></p>
+  <div class="stage"><span class="tag">화면</span><div id="view"></div></div>
+<script>
+  // 같은 '신호등' 화면에 HTML → CSS → JavaScript 를 한 겹씩 더합니다.
+  // 화면은 Shadow DOM 안에 그려서, CSS 를 뺐을 때 정말 '맨 HTML' 모습이 보이게 합니다.
+  const HTML = `
+    <div class="light">
+      <span class="lamp red on">빨간불</span>
+      <span class="lamp yellow">노란불</span>
+      <span class="lamp green">초록불</span>
+    </div>
+    <p class="msg" id="msg">멈춰요</p>
+    <button id="next">다음 신호</button>
+    <button id="auto">자동</button>`;
+  const CSS = `
+    :host { display: block; }
+    * { box-sizing: border-box; }
+    .wrap { display: flex; flex-direction: column; align-items: center; gap: 18px; font-family: system-ui, sans-serif; }
+    .light { width: 120px; padding: 16px; border-radius: 28px; background: #1f2328; box-shadow: 0 14px 30px rgba(0,0,0,.25), inset 0 0 0 4px #2c3138; display: grid; gap: 14px; }
+    .lamp { width: 88px; height: 88px; border-radius: 50%; font-size: 0; display: block; opacity: .18; transition: opacity .25s, box-shadow .25s, transform .25s; }
+    .red { background: #ff3b30; } .yellow { background: #ffcc00; } .green { background: #34c759; }
+    .lamp.on { opacity: 1; transform: scale(1.04); }
+    .red.on { box-shadow: 0 0 30px 8px rgba(255,59,48,.65); }
+    .yellow.on { box-shadow: 0 0 30px 8px rgba(255,204,0,.6); }
+    .green.on { box-shadow: 0 0 30px 8px rgba(52,199,89,.6); }
+    .msg { margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -.5px; }
+    .btns { display: flex; gap: 10px; }
+    button { font: inherit; font-size: 17px; font-weight: 600; padding: 12px 26px; border: 0; border-radius: 999px; background: #0075de; color: #fff; cursor: pointer; }
+    #auto { background: #eef1f4; color: #1f2328; }
+    #auto.on { background: #1aae39; color: #fff; }`;
+  const SAY = {
+    1: '<b>HTML 만</b> 있으면 글자와 단추만 나란히 놓입니다. 단추를 눌러도 <b>아무 일도 일어나지 않아요.</b>',
+    2: '<b>CSS</b> 를 더하면 똑같은 글자가 <b>진짜 신호등 모양</b>이 됩니다. 하지만 아직 불은 바뀌지 않아요.',
+    3: '<b>JavaScript</b> 를 더하면 <b>[다음 신호]</b> 로 불이 바뀌고, <b>[자동]</b> 을 누르면 저절로 움직여요!',
+  };
+  const ORDER = [['red', '멈춰요'], ['green', '건너요'], ['yellow', '조심해요']];
+  const view = document.getElementById('view');
+  const root = view.attachShadow({ mode: 'open' });
+  let timer = null;
+  function set(s) {
+    clearInterval(timer);
+    timer = null;
+    // CSS 가 있을 때만 단추를 한 줄로 묶는 틀(.wrap .btns)을 씁니다. 없으면 정말 맨 HTML 그대로.
+    root.innerHTML = s >= 2 ? `<style>${CSS}</style><div class="wrap">${HTML.replace('<button id="next">', '<div class="btns"><button id="next">').replace('자동</button>', '자동</button></div>')}</div>` : `<style>:host{display:block;font-size:16px}</style>${HTML}`;
+    const msg = root.getElementById('msg');
+    if (s >= 3) {
+      let i = 0;
+      const show = () => {
+        root.querySelectorAll('.lamp').forEach((l) => l.classList.toggle('on', l.classList.contains(ORDER[i][0])));
+        msg.textContent = ORDER[i][1];
+      };
+      root.getElementById('next').onclick = () => { i = (i + 1) % ORDER.length; show(); };
+      const auto = root.getElementById('auto');
+      auto.onclick = () => {
+        if (timer) { clearInterval(timer); timer = null; auto.classList.remove('on'); auto.textContent = '자동'; return; }
+        auto.classList.add('on');
+        auto.textContent = '자동 멈춤';
+        timer = setInterval(() => { i = (i + 1) % ORDER.length; show(); }, 1200);
+      };
+      show();
+    } else {
+      root.querySelectorAll('button').forEach((b) => (b.onclick = () => {
+        b.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(4px)' }, { transform: 'translateX(0)' }], { duration: 250 });
+      }));
+    }
+    document.querySelectorAll('.bar button').forEach((b) => {
+      b.classList.toggle('on', +b.dataset.s <= s);
+      b.classList.toggle('cur', +b.dataset.s === s);
+    });
+    document.getElementById('say').innerHTML = SAY[s];
+  }
+  document.querySelectorAll('.bar button').forEach((b) => (b.onclick = () => set(+b.dataset.s)));
+  set(1);
+</script>
+</body>
+</html>

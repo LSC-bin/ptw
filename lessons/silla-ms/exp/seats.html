@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>자리 배치</title>
+<style>
+  :root { --ink:#111; --muted:#615d59; --line:#e6e6e6; --soft:#f6f5f4; --blue:#0075de; --ok:#1aae39; --warn:#dd5b00; --r:12px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, 'Pretendard Variable', system-ui, -apple-system, 'Malgun Gothic', sans-serif; color: var(--ink); background: var(--soft); font-size: 16px; }
+  header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 14px 16px; background: #fff; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 20px; margin: 0; flex: 1; min-width: 140px; }
+  button, .btn { font: inherit; font-size: 15px; min-height: 44px; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+  button:disabled { opacity: .4; }
+  main { padding: 16px; max-width: 1000px; margin: 0 auto; }
+  .desk { text-align: center; background: #1f2328; color: #fff; border-radius: 10px; padding: 8px; width: 180px; margin: 0 auto 14px; font-weight: 600; }
+  .room { display: grid; gap: 10px; }
+  .seat { min-height: 64px; border-radius: 10px; background: #fff; border: 1.5px solid var(--line); display: grid; place-items: center; font-size: 20px; font-weight: 700; cursor: pointer; user-select: none; transition: transform .15s, border-color .15s; }
+  .seat.empty { background: transparent; border-style: dashed; color: var(--muted); font-weight: 400; font-size: 13px; }
+  .seat.fixed { border-color: var(--blue); box-shadow: inset 0 -4px 0 var(--blue); }
+  .seat.sel { border-color: var(--warn); transform: scale(1.05); }
+  .seat.flash { animation: pop .4s ease; }
+  @keyframes pop { 0% { transform: scale(.85); opacity: .3; } 100% { transform: none; opacity: 1; } }
+  .msg { min-height: 24px; margin: 10px 0; font-size: 15px; }
+  .msg.bad { color: var(--warn); } .msg.ok { color: var(--ok); }
+  details { background: #fff; border: 1px solid var(--line); border-radius: var(--r); padding: 12px 16px; margin-top: 14px; }
+  summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+  label { display: grid; gap: 4px; font-size: 14px; color: var(--muted); margin-top: 10px; }
+  .two { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  input { font: inherit; font-size: 16px; padding: 8px 10px; border: 1px solid #ddd; border-radius: 4px; width: 100%; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .legend { font-size: 13px; color: var(--muted); margin-top: 8px; }
+  @media print { header button, details, .msg, .legend { display: none !important; } body { background: #fff; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🪑 자리 배치</h1>
+  <button class="primary" id="shuffle">규칙대로 섞기</button>
+  <button id="undo" disabled>되돌리기</button>
+  <button id="print">인쇄</button>
+</header>
+<main>
+  <div class="desk">교 탁</div>
+  <div class="room" id="room"></div>
+  <div class="msg" id="msg">자리 두 개를 차례로 누르면 서로 바꿀 수 있어요.</div>
+  <div class="legend">파란 밑줄 = 앞자리 고정 학생 · 이름 대신 번호를 씁니다(개인정보 보호)</div>
+  <details>
+    <summary>⚙ 교실과 규칙</summary>
+    <div class="two">
+      <label>학생 수 <input id="n" type="number" min="2" max="45"></label>
+      <label>줄(앞→뒤) <input id="rows" type="number" min="1" max="10"></label>
+      <label>칸(왼→오) <input id="cols" type="number" min="1" max="10"></label>
+    </div>
+    <label>앞자리에 앉힐 번호 (쉼표로) <input id="front" placeholder="예: 3, 15"></label>
+    <label>짝이 되지 않게 할 번호 쌍 (쉼표로, 하이픈으로 묶기) <input id="apart" placeholder="예: 1-2, 7-9"></label>
+    <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input id="nosame" type="checkbox" style="width:22px;height:22px"> 지난번 짝과 다시 짝이 되지 않게</label>
+    <div class="row"><button class="primary" id="apply">적용하고 섞기</button><button id="export">백업 받기</button><label class="btn" style="display:inline-flex;align-items:center;margin:0;color:var(--ink)">백업 불러오기<input id="import" type="file" accept="application/json" hidden></label></div>
+  </details>
+</main>
+<script>
+  const KEY = 'ptw-tool-seats-v1';
+  const $ = (id) => document.getElementById(id);
+  const DEF = { n: 24, rows: 4, cols: 6, front: [3, 15], apart: [[1, 2], [7, 9]], nosame: true, seats: null, prev: null };
+  let S;
+  try { S = JSON.parse(localStorage.getItem(KEY) || 'null') || structuredClone(DEF); } catch { S = structuredClone(DEF); }
+  let undo = null, pick = null;
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+  const msg = (t, cls = '') => { $('msg').textContent = t; $('msg').className = 'msg ' + cls; };
+
+  // 짝 = 같은 줄에서 (0,1), (2,3) … 칸끼리
+  const pairs = (seats) => { const out = []; for (let r = 0; r < S.rows; r++) for (let c = 0; c + 1 < S.cols; c += 2) { const a = seats[r * S.cols + c], b = seats[r * S.cols + c + 1]; if (a && b) out.push([a, b]); } return out; };
+  const key = (a, b) => (a < b ? a + '-' + b : b + '-' + a);
+  function violations(seats) {
+    const v = [];
+    const P = new Set(pairs(seats).map(([a, b]) => key(a, b)));
+    S.apart.forEach(([a, b]) => P.has(key(a, b)) && v.push(`${a}번·${b}번이 짝이에요`));
+    S.front.forEach((x) => { const i = seats.indexOf(x); if (i >= S.cols) v.push(`${x}번이 앞줄이 아니에요`); });
+    if (S.nosame && S.prev) { const old = new Set(pairs(S.prev).map(([a, b]) => key(a, b))); pairs(seats).forEach(([a, b]) => old.has(key(a, b)) && v.push(`${a}번·${b}번이 지난번과 같은 짝이에요`)); }
+    return v;
+  }
+  function shuffleOnce() {
+    const total = S.rows * S.cols;
+    const nums = Array.from({ length: S.n }, (_, i) => i + 1).filter((x) => !S.front.includes(x));
+    for (let i = nums.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [nums[i], nums[j]] = [nums[j], nums[i]]; }
+    const seats = Array(total).fill(0);
+    const frontSlots = Array.from({ length: S.cols }, (_, i) => i).sort(() => Math.random() - 0.5);
+    S.front.forEach((x, k) => (seats[frontSlots[k]] = x));
+    let p = 0;
+    for (let i = 0; i < total && p < nums.length; i++) if (!seats[i]) seats[i] = nums[p++];
+    return seats;
+  }
+  function shuffle() {
+    if (S.n > S.rows * S.cols) return msg(`자리(${S.rows * S.cols}개)가 학생 수(${S.n}명)보다 적어요. 설정에서 줄이나 칸을 늘려 주세요.`, 'bad');
+    if (S.front.length > S.cols) return msg(`앞자리 학생(${S.front.length}명)이 앞줄 칸(${S.cols}칸)보다 많아요.`, 'bad');
+    undo = S.seats ? [...S.seats] : null; $('undo').disabled = !undo;
+    let best = null, bestV = null;
+    for (let t = 0; t < 800; t++) { const s = shuffleOnce(); const v = violations(s); if (!best || v.length < bestV.length) { best = s; bestV = v; } if (!v.length) break; }
+    S.prev = S.seats; S.seats = best; save(); draw(true);
+    msg(bestV.length ? `규칙을 모두 지키는 배치를 못 찾았어요: ${bestV.join(', ')}` : '규칙을 모두 지켜 섞었어요 ✓', bestV.length ? 'bad' : 'ok');
+  }
+  function draw(anim) {
+    const room = $('room');
+    room.style.gridTemplateColumns = `repeat(${S.cols}, 1fr)`;
+    room.innerHTML = '';
+    const total = S.rows * S.cols;
+    if (!S.seats || S.seats.length !== total) S.seats = null;
+    for (let i = 0; i < total; i++) {
+      const x = S.seats ? S.seats[i] : 0;
+      const d = document.createElement('div');
+      d.className = 'seat' + (x ? '' : ' empty') + (x && S.front.includes(x) ? ' fixed' : '') + (anim ? ' flash' : '');
+      d.style.animationDelay = (i * 15) + 'ms';
+      d.textContent = x ? x : S.seats ? '빈자리' : '';
+      if (!S.seats && i === 0) d.textContent = '';
+      d.onclick = () => {
+        if (!S.seats) return;
+        if (pick === null) { pick = i; d.classList.add('sel'); return; }
+        undo = [...S.seats]; $('undo').disabled = false;
+        [S.seats[pick], S.seats[i]] = [S.seats[i], S.seats[pick]]; pick = null; save(); draw();
+        const v = violations(S.seats); msg(v.length ? `바꿨어요. 확인: ${v.join(', ')}` : '바꿨어요 ✓', v.length ? 'bad' : 'ok');
+      };
+      room.appendChild(d);
+    }
+    if (!S.seats) msg('아직 배치가 없어요. [규칙대로 섞기]를 눌러 보세요.');
+  }
+  function fill() { $('n').value = S.n; $('rows').value = S.rows; $('cols').value = S.cols; $('front').value = S.front.join(', '); $('apart').value = S.apart.map((p) => p.join('-')).join(', '); $('nosame').checked = S.nosame; }
+  $('apply').onclick = () => {
+    const n = +$('n').value, rows = +$('rows').value, cols = +$('cols').value;
+    if (![n, rows, cols].every((x) => Number.isInteger(x) && x > 0)) return msg('학생 수·줄·칸은 1 이상의 숫자로 적어 주세요.', 'bad');
+    const front = $('front').value.split(/[,\s]+/).filter(Boolean).map(Number);
+    if (front.some((x) => !(x >= 1 && x <= n))) return msg(`앞자리 번호는 1~${n} 사이여야 해요.`, 'bad');
+    const apart = $('apart').value.split(',').map((s) => s.trim()).filter(Boolean).map((s) => s.split('-').map(Number));
+    if (apart.some((p) => p.length !== 2 || p.some((x) => !(x >= 1 && x <= n)))) return msg('짝 금지는 "1-2, 7-9"처럼 적어 주세요.', 'bad');
+    Object.assign(S, { n, rows, cols, front, apart, nosame: $('nosame').checked });
+    S.seats = null; save(); shuffle();
+  };
+  $('shuffle').onclick = shuffle;
+  $('undo').onclick = () => { if (!undo) return; S.seats = undo; undo = null; $('undo').disabled = true; save(); draw(); msg('되돌렸어요'); };
+  $('print').onclick = () => print();
+  $('export').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })); a.download = '자리배치-백업.json'; a.click(); };
+  $('import').onchange = async (e) => { try { const v = JSON.parse(await e.target.files[0].text()); if (!v.rows || !v.cols) throw 0; S = v; save(); fill(); draw(); msg('불러왔어요', 'ok'); } catch { msg('자리 배치 백업 파일이 아니에요', 'bad'); } e.target.value = ''; };
+  fill(); draw();
+</script>
+<script>
+  // 연수 페이지에 넣었을 때 칸 높이를 내용에 맞춥니다.
+  (() => { if (parent === window) return; let last = 0; const send = () => { const cs = getComputedStyle(document.body); const h = Math.ceil(document.body.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom)); if (Math.abs(h - last) > 2) { last = h; parent.postMessage({ ptwHeight: h }, '*'); } }; new ResizeObserver(send).observe(document.body); addEventListener('load', send); })();
+</script>
+</body>
+</html>

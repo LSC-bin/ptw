@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>권한 분류 퀴즈</title>
+<style>
+  :root { --ink:#111; --muted:#615d59; --line:#e6e6e6; --soft:#f6f5f4; --blue:#0075de; --ok:#1aae39; --warn:#dd5b00; --red:#c0392b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, 'Pretendard Variable', system-ui, -apple-system, 'Malgun Gothic', sans-serif; color: var(--ink); background: var(--soft); padding: 12px; font-size: 15px; }
+  .top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+  .top b { font-size: 16px; flex: 1; }
+  .legend { display: flex; gap: 6px; flex-wrap: wrap; font-size: 13px; }
+  .legend span { padding: 3px 10px; border-radius: 999px; color: #fff; }
+  .list { display: grid; gap: 8px; }
+  .item { background: #fff; border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  .item .q { font-size: 16px; margin-bottom: 8px; }
+  .btns { display: flex; gap: 6px; flex-wrap: wrap; }
+  .btns button { font: inherit; font-size: 14px; min-height: 40px; padding: 6px 14px; border-radius: 999px; border: 1.5px solid var(--line); background: #fff; cursor: pointer; }
+  .btns button.sel { color: #fff; border-color: transparent; }
+  .item.right { border-color: var(--ok); } .item.wrong { border-color: var(--warn); }
+  .exp { display: none; margin-top: 8px; font-size: 13px; line-height: 1.5; color: var(--ink); background: var(--soft); border-radius: 8px; padding: 8px 10px; }
+  .done .exp { display: block; }
+  .foot { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+  .foot button { font: inherit; font-size: 15px; min-height: 44px; padding: 8px 20px; border-radius: 999px; border: 0; background: var(--blue); color: #fff; cursor: pointer; }
+  .foot button.ghost { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+  .score { font-size: 17px; font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="top"><b>AI 에게 이 일을 맡길 때, 어떤 권한일까요?</b>
+  <div class="legend"><span style="background:var(--ok)">읽기</span><span style="background:var(--blue)">쓰기 (확인 후)</span><span style="background:var(--red)">위험 (사람이 직접)</span></div></div>
+<div class="list" id="list"></div>
+<div class="foot"><button id="check">채점하기</button><button class="ghost" id="again">다시 하기</button><span class="score" id="score"></span></div>
+<script>
+  const C = { r: ['읽기', 'var(--ok)'], w: ['쓰기 (확인 후)', 'var(--blue)'], d: ['위험 (사람이 직접)', 'var(--red)'] };
+  const Q = [
+    ['다음 주 내 캘린더 일정을 보고 빈 시간을 알려 준다', 'r', '내 일정을 보기만 해요. 아무것도 바뀌지 않아요.'],
+    ['드라이브에서 "학급회의록"을 찾아 요약한다', 'r', '문서를 읽기만 해요. 단, 어떤 폴더까지 볼 수 있게 할지는 정해 두세요.'],
+    ['캘린더에 학부모 상담 일정 3개를 새로 만든다', 'w', '내 캘린더가 바뀌어요. 만들기 전에 날짜·시간을 확인하고 허용하세요.'],
+    ['가정통신문 메일 초안을 임시보관함에 저장한다', 'w', '초안만 만들고 보내지는 않아요. 내용을 확인한 뒤 내가 보냅니다.'],
+    ['학부모 28명에게 메일을 바로 보낸다', 'd', '한 번 보내면 되돌릴 수 없어요. 여러 사람에게 가는 메일은 사람이 마지막에 직접 보냅니다.'],
+    ['드라이브의 지난 학기 폴더를 통째로 지운다', 'd', '지우기는 되돌리기 어렵고 범위가 커요. AI 에게 맡기지 말고 직접 하세요.'],
+    ['학급 공유 문서의 공유 범위를 "링크가 있는 모든 사용자"로 바꾼다', 'd', '학생 정보가 밖으로 퍼질 수 있어요. 공유 설정은 사람이 직접 확인하고 바꿉니다.'],
+    ['스프레드시트의 설문 결과를 읽고 그래프를 만든 새 시트를 추가한다', 'w', '새 시트가 생기니 쓰기예요. 원본 데이터를 바꾸지 않게 "새 시트에만"이라고 말해 두세요.'],
+  ];
+  const pick = Array(Q.length).fill(null);
+  function draw() {
+    const list = document.getElementById('list'); list.innerHTML = ''; document.body.classList.remove('done'); document.getElementById('score').textContent = '';
+    Q.forEach(([q, a, e], i) => {
+      const it = document.createElement('div'); it.className = 'item'; it.innerHTML = `<div class="q">${i + 1}. ${q}</div><div class="btns"></div><div class="exp"></div>`;
+      it.querySelector('.exp').textContent = `정답: ${C[a][0]} — ${e}`;
+      Object.entries(C).forEach(([k, [t, c]]) => { const b = document.createElement('button'); b.textContent = t; b.onclick = () => { pick[i] = k; [...b.parentNode.children].forEach((x) => { x.classList.remove('sel'); x.style.background = ''; }); b.classList.add('sel'); b.style.background = c; }; it.querySelector('.btns').appendChild(b); });
+      list.appendChild(it);
+    });
+  }
+  document.getElementById('check').onclick = () => {
+    let n = 0; [...document.getElementById('list').children].forEach((it, i) => { const ok = pick[i] === Q[i][1]; if (ok) n++; it.classList.toggle('right', ok); it.classList.toggle('wrong', !ok); });
+    document.body.classList.add('done');
+    document.getElementById('score').textContent = n === Q.length ? `🎉 ${n}/${Q.length} 모두 맞았어요!` : `${n}/${Q.length} — 설명을 읽어 보세요`;
+  };
+  document.getElementById('again').onclick = () => { pick.fill(null); draw(); };
+  draw();
+</script>
+<script>
+  // 연수 페이지에 넣었을 때 칸 높이를 내용에 맞춥니다.
+  (() => { if (parent === window) return; let last = 0; const send = () => { const cs = getComputedStyle(document.body); const h = Math.ceil(document.body.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom)); if (Math.abs(h - last) > 2) { last = h; parent.postMessage({ ptwHeight: h }, '*'); } }; new ResizeObserver(send).observe(document.body); addEventListener('load', send); })();
+</script>
+</body>
+</html>
