@@ -526,7 +526,12 @@ function autoHeight(frame, min) {
       if (!Number.isFinite(n)) return;
       for (const [f, m] of sizedFrames) {
         if (!f.isConnected) { sizedFrames.delete(f); continue; }
-        if (f.contentWindow === e.source) f.style.height = Math.round(Math.min(4000, Math.max(m, n))) + 'px';
+        if (f.contentWindow !== e.source) continue;
+        const h = Math.round(Math.min(4000, Math.max(m, n)));
+        // 방금 바꾼 직후 다시 줄어드는 신호는 무시(늘었다 줄었다 떨리는 것 방지)
+        if (h < (parseFloat(f.style.height) || 0) && Date.now() - (f._sizedAt || 0) < 700) continue;
+        f._sizedAt = Date.now();
+        f.style.height = h + 'px';
       }
     });
   }
