@@ -199,6 +199,10 @@ author: 신라중학교 학급 경영 AI 연수
 
 ## 서버: 깃허브로 주소 받기
 
+![GitHub · GitHub Pages](img/github.svg)
+
+**[github.com 열기 ↗](https://github.com)** · **[GitHub Pages 안내 ↗](https://pages.github.com)**
+
 **깃허브(GitHub)** 는 파일을 인터넷에 보관하는 **원격 저장소**입니다. 저장소에 .html 파일을 올리고 **GitHub Pages** 를 켜면, 누구나 열 수 있는 주소가 생깁니다. 무료입니다.
 
 ::: steps 깃허브에 웹페이지 올리기 (한 번 해 두면 다음부터는 파일만 바꿔 올림)
