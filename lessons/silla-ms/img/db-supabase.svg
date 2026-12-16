@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 180" width="720" height="180">
+<rect width="720" height="180" rx="16" fill="#ecf8f0"/>
+<g transform="translate(40 30)"><rect x="0" y="0" width="150" height="120" rx="12" fill="#fff" stroke="#3ecf8e" stroke-width="3"/>
+<rect x="0" y="0" width="150" height="28" rx="12" fill="#3ecf8e"/><rect x="0" y="16" width="150" height="12" fill="#3ecf8e"/>
+<g stroke="#cfeedd" stroke-width="2"><path d="M0 58h150M0 88h150M50 28v92M100 28v92"/></g>
+<g fill="#3ecf8e"><rect x="10" y="38" width="30" height="10" rx="3"/><rect x="60" y="38" width="30" height="10" rx="3" opacity=".6"/><rect x="110" y="38" width="30" height="10" rx="3" opacity=".4"/>
+<rect x="10" y="68" width="30" height="10" rx="3"/><rect x="60" y="68" width="30" height="10" rx="3" opacity=".6"/><rect x="110" y="68" width="30" height="10" rx="3" opacity=".4"/>
+<rect x="10" y="98" width="30" height="10" rx="3"/><rect x="60" y="98" width="30" height="10" rx="3" opacity=".6"/></g></g>
+<text x="230" y="82" font-family="'Pretendard Variable','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif" font-size="34" font-weight="800" fill="#16794a">Supabase</text>
+<text x="230" y="120" font-family="'Pretendard Variable','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif" font-size="19" fill="#4a4743">표로 저장하는 데이터베이스 · 로그인 · 파일 · 실시간</text>
+</svg>
