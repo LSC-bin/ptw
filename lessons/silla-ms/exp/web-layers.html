@@ -9,7 +9,11 @@
   * { box-sizing: border-box; }
   body { margin: 0; font-family: Inter, 'Pretendard Variable', system-ui, -apple-system, 'Malgun Gothic', sans-serif; color: var(--ink); background: var(--soft); padding: 14px; font-size: 15px; position: relative; }
   .ctrl { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
-  .ctrl label { display: block; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  .ctrl label { display: flex; gap: 12px; align-items: center; background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  .ctrl label > span { flex: 1; min-width: 0; }
+  .ctrl label.s { border-color: #ddd0f0; background: #faf7fe; } .ctrl label.s > span { color: var(--srv); }
+  .ctrl label.d { border-color: #c9ecd1; background: #f5fcf6; } .ctrl label.d > span { color: #138a2c; }
+  .ctrl svg { flex: none; width: 48px; height: 48px; }
   select { display: block; width: 100%; margin-top: 4px; font: inherit; font-size: 15px; color: var(--ink); padding: 8px; border: 1px solid #ddd; border-radius: 4px; background: #fff; }
   .layer { position: relative; background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 10px 12px 12px; transition: border-color .25s, box-shadow .25s; }
   .layer + .layer { margin-top: 26px; }
@@ -21,10 +25,19 @@
   .chip { font-size: 12px; font-weight: 700; color: #fff; border-radius: 999px; padding: 2px 9px; }
   .user .chip { background: var(--user); } .srv .chip { background: var(--srv); } .db .chip { background: var(--db); }
   .user.lit { border-color: var(--user); } .srv.lit { border-color: var(--srv); } .db.lit { border-color: var(--db); }
-  .devices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .dev { border: 1px solid var(--line); border-radius: 12px; padding: 10px; min-height: 150px; background: var(--soft); }
-  .dev h5 { margin: 0 0 6px; font-size: 13px; color: var(--muted); }
-  .page { background: #fff; border-radius: 8px; padding: 10px; min-height: 104px; font-size: 14px; }
+  .devices { display: grid; grid-template-columns: 3fr 2fr; gap: 18px; align-items: end; }
+  .dev { min-width: 0; }
+  .dev h5 { margin: 0 0 8px; font-size: 14px; color: var(--ink); text-align: center; }
+  .laptop .scr { background: #2b2b2b; border-radius: 12px 12px 0 0; padding: 10px 10px 12px; position: relative; }
+  .laptop .scr::before { content: ''; position: absolute; top: 4px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: #555; }
+  .laptop .base { height: 14px; margin: 0 -18px; background: linear-gradient(#d9d9d9, #b9b9b9); border-radius: 0 0 14px 14px; position: relative; }
+  .laptop .base::after { content: ''; position: absolute; top: 0; left: 50%; width: 60px; margin-left: -30px; height: 5px; background: #a9a9a9; border-radius: 0 0 6px 6px; }
+  .phone { max-width: 230px; margin: 0 auto; width: 100%; }
+  .phone .scr { background: #2b2b2b; border-radius: 28px; padding: 22px 9px 18px; position: relative; }
+  .phone .scr::before { content: ''; position: absolute; top: 9px; left: 50%; width: 46px; height: 6px; margin-left: -23px; border-radius: 3px; background: #555; }
+  .phone .scr::after { content: ''; position: absolute; bottom: 6px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: #666; }
+  .phone .page { border-radius: 14px; min-height: 170px; }
+  .page { background: #fff; border-radius: 4px; padding: 10px; min-height: 140px; font-size: 14px; }
   .page.empty { display: grid; place-items: center; color: var(--muted); text-align: center; font-size: 13px; }
   .page h6 { margin: 0 0 6px; font-size: 14px; color: var(--blue); }
   .page ul { margin: 6px 0 0; padding-left: 18px; }
@@ -42,33 +55,33 @@
   .log { margin-top: 10px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; min-height: 52px; line-height: 1.6; }
   .log .bad { color: var(--warn); font-weight: 700; }
   .dot { position: absolute; width: 22px; height: 22px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 6px rgba(0,117,222,.18); display: grid; place-items: center; color: #fff; font-size: 11px; font-weight: 800; pointer-events: none; opacity: 0; transition: left .7s cubic-bezier(.4,0,.2,1), top .7s cubic-bezier(.4,0,.2,1), opacity .2s; z-index: 5; }
-  @media (max-width: 560px) { .ctrl { grid-template-columns: 1fr; } }
+  @media (max-width: 560px) { .ctrl { grid-template-columns: 1fr; } .devices { grid-template-columns: 1fr; } .laptop { margin: 0 18px; } }
 </style>
 </head>
 <body>
 <div class="ctrl">
-  <label>서버 · 어떻게 보여 줄까?
+  <label class="s"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="5" width="34" height="11" rx="3" fill="#7a4cc2"/><rect x="7" y="18.5" width="34" height="11" rx="3" fill="#8f66cf"/><rect x="7" y="32" width="34" height="11" rx="3" fill="#a582da"/><g fill="#fff"><circle cx="13" cy="10.5" r="1.8"/><circle cx="13" cy="24" r="1.8"/><circle cx="13" cy="37.5" r="1.8"/></g><g fill="#9ff0b0"><circle cx="18.5" cy="10.5" r="1.5"/><circle cx="18.5" cy="24" r="1.5"/><circle cx="18.5" cy="37.5" r="1.5"/></g><g stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".8"><path d="M26 10.5h10M26 24h10M26 37.5h10"/></g></svg><span>서버 · 어떻게 보여 줄까?
     <select id="srv">
       <option value="gh">GitHub Pages (깃허브에 올려 주소 받기)</option>
       <option value="local">내 컴퓨터에 파일로만 두기</option>
-    </select>
+    </select></span>
   </label>
-  <label>데이터베이스 · 어디에 저장할까?
+  <label class="d"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 11v26c0 3.9 7.2 7 16 7s16-3.1 16-7V11" fill="#1aae39"/><path d="M8 20c0 3.9 7.2 7 16 7s16-3.1 16-7M8 29c0 3.9 7.2 7 16 7s16-3.1 16-7" fill="none" stroke="#fff" stroke-width="1.8" opacity=".75"/><ellipse cx="24" cy="11" rx="16" ry="7" fill="#5fd17a"/><ellipse cx="24" cy="11" rx="10" ry="3.6" fill="#8fe3a3"/></svg><span>데이터베이스 · 어디에 저장할까?
     <select id="db">
       <option value="supabase">Supabase</option>
       <option value="firebase">Firebase</option>
       <option value="sheet">Google 스프레드시트</option>
       <option value="drive">Google 드라이브(파일)</option>
       <option value="none">따로 없음 (내 브라우저에만)</option>
-    </select>
+    </select></span>
   </label>
 </div>
 
 <div class="layer user" id="L-user">
   <div class="lh"><span class="chip">사용자</span><b>화면</b><span class="q">어떤 경험을 하게 할까?</span></div>
   <div class="devices">
-    <div class="dev"><h5>💻 선생님 노트북</h5><div class="page empty" id="pA">① 주소 열기를 눌러 보세요</div></div>
-    <div class="dev"><h5>📱 학생 휴대폰</h5><div class="page empty" id="pB">아직 열지 않았어요</div></div>
+    <div class="dev laptop"><h5>선생님 노트북</h5><div class="scr"><div class="page empty" id="pA">① 주소 열기를 눌러 보세요</div></div><div class="base"></div></div>
+    <div class="dev phone"><h5>학생 휴대폰</h5><div class="scr"><div class="page empty" id="pB">아직 열지 않았어요</div></div></div>
   </div>
 </div>
 <div class="layer srv" id="L-srv">

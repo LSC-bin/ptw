@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 180" width="720" height="180">
+<rect width="720" height="180" rx="16" fill="#eaf2fd"/>
+<g transform="translate(40 30)"><rect x="20" y="0" width="56" height="70" rx="6" fill="#fff" stroke="#4285f4" stroke-width="3" transform="rotate(-10 48 35)"/>
+<rect x="70" y="4" width="56" height="70" rx="6" fill="#fff" stroke="#fbbc04" stroke-width="3" transform="rotate(8 98 39)"/>
+<circle cx="52" cy="30" r="8" fill="#fbbc04" transform="rotate(-10 48 35)"/>
+<path d="M0 46a8 8 0 0 1 8-8h40l12 12h82a8 8 0 0 1 8 8v62a8 8 0 0 1-8 8H8a8 8 0 0 1-8-8z" fill="#4285f4"/>
+<rect x="0" y="62" width="150" height="66" rx="8" fill="#5b95f6"/></g>
+<text x="230" y="82" font-family="'Pretendard Variable','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif" font-size="34" font-weight="800" fill="#1a5fb4">구글 드라이브</text>
+<text x="230" y="120" font-family="'Pretendard Variable','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif" font-size="19" fill="#4a4743">사진 · 문서 · PDF 같은 파일을 모아 두는 곳</text>
+</svg>

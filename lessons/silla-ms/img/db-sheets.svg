@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 180" width="720" height="180">
+<rect width="720" height="180" rx="16" fill="#eaf6ee"/>
+<g transform="translate(40 30)"><path d="M20 0h80l30 30v100a8 8 0 0 1-8 8H20a8 8 0 0 1-8-8V8a8 8 0 0 1 8-8z" fill="#34a853"/>
+<path d="M100 0v22a8 8 0 0 0 8 8h22z" fill="#1e7e34"/>
+<rect x="32" y="52" width="78" height="62" rx="3" fill="#fff"/>
+<g stroke="#34a853" stroke-width="3"><path d="M32 72h78M32 93h78M58 52v62"/></g></g>
+<text x="230" y="82" font-family="'Pretendard Variable','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif" font-size="34" font-weight="800" fill="#137333">구글 스프레드시트</text>
+<text x="230" y="120" font-family="'Pretendard Variable','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif" font-size="19" fill="#4a4743">익숙한 표 · 눈으로 보고 고치기 · Apps Script 로 연결</text>
+</svg>
