@@ -402,9 +402,6 @@ AI 는 쓰기 전에 **허락을 묻습니다**. 무엇을 허락할지 정하�
 ::: embed 연결 시뮬레이터 — 연결을 켜고 끄며 같은 부탁을 해 보세요 {src=exp/mcp-sim.html height=720}
 :::
 
-::: embed 읽기 · 쓰기 · 위험 — 8가지 동작을 분류해 보세요 {src=exp/perm-quiz.html height=620}
-:::
-
 ## 함께 연결해 보기 (Claude)
 
 ::: steps Claude 에 구글 캘린더 연결하기 {check}
