@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>.hwp · .pdf · .html 비교</title>
+<style>
+  :root { --ink:#111; --muted:#615d59; --line:#e6e6e6; --soft:#f6f5f4; --blue:#0075de; --hwp:#2a9d99; --pdf:#d14343; --html:#dd5b00; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, 'Pretendard Variable', system-ui, -apple-system, 'Malgun Gothic', sans-serif; color: var(--ink); background: var(--soft); padding: 14px; font-size: 15px; }
+  .files { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .file { font: inherit; text-align: left; background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 12px; cursor: pointer; display: flex; gap: 10px; align-items: center; min-height: 64px; }
+  .file .ic { flex: none; width: 40px; height: 48px; border-radius: 6px; color: #fff; font-weight: 800; font-size: 12px; display: grid; place-items: end center; padding-bottom: 6px; position: relative; }
+  .file .ic::after { content: ''; position: absolute; right: 0; top: 0; border: 7px solid var(--soft); border-left-color: transparent; border-bottom-color: transparent; }
+  .file b { display: block; font-size: 15px; }
+  .file small { color: var(--muted); font-size: 12px; }
+  .file.on { border-color: var(--blue); background: #f2f8fe; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .pane { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px; min-width: 0; }
+  .pane h4 { margin: 0 0 8px; font-size: 13px; color: var(--muted); font-weight: 700; }
+  .open { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; margin-bottom: 8px; }
+  .open .app { padding: 4px 10px; border-radius: 999px; background: var(--soft); font-size: 14px; }
+  .view { border: 1px solid var(--line); border-radius: 10px; min-height: 210px; overflow: hidden; }
+  .doc { padding: 16px; font-family: 'Batang', 'Nanum Myeongjo', serif; line-height: 1.7; }
+  .doc h3 { margin: 0 0 8px; text-align: center; font-size: 18px; }
+  .webdoc { padding: 16px; line-height: 1.6; }
+  .webdoc h3 { margin: 0 0 8px; color: var(--blue); }
+  .webdoc button { font: inherit; border: 0; border-radius: 999px; background: var(--blue); color: #fff; padding: 8px 16px; cursor: pointer; }
+  pre { margin: 0; padding: 12px; font-size: 12px; line-height: 1.55; white-space: pre-wrap; word-break: break-all; background: #1f1f1f; color: #e6e6e6; border-radius: 10px; min-height: 210px; max-height: 260px; overflow: auto; }
+  pre .t { color: #f0a35e; } pre .c { color: #7fb8f0; } pre .j { color: #8fd694; }
+  .say { margin-top: 12px; background: #eaf3fc; border-radius: 12px; padding: 10px 14px; line-height: 1.6; }
+  @media (max-width: 600px) { .files { grid-template-columns: 1fr; } .row { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="files" id="files"></div>
+<div class="row">
+  <div class="pane"><h4>① 이 파일을 열면</h4><div class="open" id="open"></div><div class="view" id="view"></div></div>
+  <div class="pane"><h4>② 파일 속을 메모장으로 열어 보면</h4><pre id="raw"></pre></div>
+</div>
+<div class="say" id="say"></div>
+<script>
+  const notice = '<h3>가정통신문</h3>다음 주 수요일은 현장체험학습 날입니다.<br>도시락과 물을 챙겨 주세요.';
+  const F = {
+    hwp: {
+      name: '안내문.hwp', sub: '한글 문서', color: 'var(--hwp)', app: '한글(한컴오피스)',
+      view: `<div class="doc">${notice}</div>`,
+      raw: 'HWP Document File\u0000\u0000\u0005\u0000\u0004\u0000\u0000\u0000\u0001\u0000\n\u0000\u0013¿÷\u0000Ý\u0012\u0000¸\u0003\u0000\u0000ìb\u0000\u0000\u0001\nÐÏ\u0011à¡±\u001aá\u0000\u0000\u0000\u0000\u0000\u0000\u0000\n…사람이 읽을 수 없는 기호가 이어집니다…',
+      say: '<b>.hwp</b> 는 <b>한글 프로그램</b>이 읽는 약속(형식)으로 저장된 파일이에요. 속을 열어 보면 사람이 읽을 수 없는 기호뿐이라, 한글 프로그램이 있어야 문서로 보여요.',
+    },
+    pdf: {
+      name: '안내문.pdf', sub: 'PDF 문서', color: 'var(--pdf)', app: 'PDF 보기 프로그램 · 브라우저',
+      view: `<div class="doc">${notice}</div>`,
+      raw: '%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n3 0 obj << /Type /Page /MediaBox [0 0 595 842] >>\nstream\nx\u009cí\u009bK\u008fÜ¸\u0011\u0080ïù\u0015...\nendstream\n…글자 대신 그리기 명령과 압축된 기호가 이어집니다…',
+      say: '<b>.pdf</b> 는 <b>인쇄된 종이처럼</b> 어디서 열어도 똑같이 보이게 만든 형식이에요. 보기 좋지만 고치거나 누를 수 있는 단추를 넣기는 어려워요.',
+    },
+    html: {
+      name: '안내문.html', sub: '웹페이지', color: 'var(--html)', app: '웹 브라우저(크롬·엣지·사파리)',
+      view: `<div class="webdoc"><h3>가정통신문</h3>다음 주 수요일은 현장체험학습 날입니다.<br>도시락과 물을 챙겨 주세요.<br><br><button type="button" onclick="this.textContent='✔ 확인했어요';this.style.background='#1aae39'">확인했어요</button></div>`,
+      raw: '<span class="t">&lt;h3&gt;</span>가정통신문<span class="t">&lt;/h3&gt;</span>\n<span class="t">&lt;p&gt;</span>다음 주 수요일은 현장체험학습 날입니다.<span class="t">&lt;/p&gt;</span>\n<span class="t">&lt;button&gt;</span>확인했어요<span class="t">&lt;/button&gt;</span>\n\n<span class="c">&lt;style&gt;\n  h3 { color: blue; }\n  button { border-radius: 999px; }\n&lt;/style&gt;</span>\n\n<span class="j">&lt;script&gt;\n  button.onclick = () =&gt; 바꾸기("✔ 확인했어요")\n&lt;/script&gt;</span>',
+      say: '<b>.html</b> 도 .hwp, .pdf 처럼 <b>파일 한 개</b>예요. 다른 점은 ① <b>브라우저</b>만 있으면 어디서나 열리고 ② 속이 <b>사람이 읽을 수 있는 글자</b>라서 AI 가 쓰고 고치기 쉽고 ③ 단추를 누르면 <b>반응</b>하게 만들 수 있다는 것. 바이브코딩은 이 파일을 AI 에게 써 달라고 하는 일이에요. (위 화면의 [확인했어요] 단추를 눌러 보세요!)',
+    },
+  };
+  const files = document.getElementById('files');
+  Object.entries(F).forEach(([k, f]) => {
+    const b = document.createElement('button');
+    b.className = 'file'; b.type = 'button'; b.dataset.k = k;
+    b.innerHTML = `<span class="ic" style="background:${f.color}">.${k}</span><span><b>${f.name}</b><small>${f.sub}</small></span>`;
+    b.onclick = () => show(k);
+    files.appendChild(b);
+  });
+  function show(k) {
+    const f = F[k];
+    [...files.children].forEach((b) => b.classList.toggle('on', b.dataset.k === k));
+    document.getElementById('open').innerHTML = `여는 프로그램 <span class="app">${f.app}</span>`;
+    document.getElementById('view').innerHTML = f.view;
+    const raw = document.getElementById('raw');
+    if (k === 'html') raw.innerHTML = f.raw; else raw.textContent = f.raw;
+    document.getElementById('say').innerHTML = f.say;
+  }
+  show('hwp');
+</script>
+<script>
+  // 연수 페이지에 넣었을 때 칸 높이를 내용에 맞춥니다.
+  (() => { if (parent === window) return; document.documentElement.style.scrollbarGutter = 'stable'; let last = 0; const send = () => { const cs = getComputedStyle(document.body); const h = Math.ceil(document.body.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom)); if (Math.abs(h - last) > 2) { last = h; parent.postMessage({ ptwHeight: h }, '*'); } }; new ResizeObserver(send).observe(document.body); addEventListener('load', send); })();
+</script>
+</body>
+</html>

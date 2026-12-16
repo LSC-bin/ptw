@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>웹페이지의 세 계층</title>
+<style>
+  :root { --ink:#111; --muted:#615d59; --line:#e6e6e6; --soft:#f6f5f4; --blue:#0075de; --user:#0075de; --srv:#7a4cc2; --db:#1aae39; --warn:#dd5b00; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, 'Pretendard Variable', system-ui, -apple-system, 'Malgun Gothic', sans-serif; color: var(--ink); background: var(--soft); padding: 14px; font-size: 15px; position: relative; }
+  .ctrl { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  .ctrl label { display: block; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  select { display: block; width: 100%; margin-top: 4px; font: inherit; font-size: 15px; color: var(--ink); padding: 8px; border: 1px solid #ddd; border-radius: 4px; background: #fff; }
+  .layer { position: relative; background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 10px 12px 12px; transition: border-color .25s, box-shadow .25s; }
+  .layer + .layer { margin-top: 26px; }
+  .layer + .layer::before { content: '⇅'; position: absolute; top: -24px; left: 50%; transform: translateX(-50%); color: #c9c5bf; font-size: 18px; }
+  .layer.lit { box-shadow: 0 0 0 4px rgba(0,117,222,.15); }
+  .lh { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .lh b { font-size: 16px; }
+  .lh .q { font-size: 13px; color: var(--muted); }
+  .chip { font-size: 12px; font-weight: 700; color: #fff; border-radius: 999px; padding: 2px 9px; }
+  .user .chip { background: var(--user); } .srv .chip { background: var(--srv); } .db .chip { background: var(--db); }
+  .user.lit { border-color: var(--user); } .srv.lit { border-color: var(--srv); } .db.lit { border-color: var(--db); }
+  .devices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .dev { border: 1px solid var(--line); border-radius: 12px; padding: 10px; min-height: 150px; background: var(--soft); }
+  .dev h5 { margin: 0 0 6px; font-size: 13px; color: var(--muted); }
+  .page { background: #fff; border-radius: 8px; padding: 10px; min-height: 104px; font-size: 14px; }
+  .page.empty { display: grid; place-items: center; color: var(--muted); text-align: center; font-size: 13px; }
+  .page h6 { margin: 0 0 6px; font-size: 14px; color: var(--blue); }
+  .page ul { margin: 6px 0 0; padding-left: 18px; }
+  .page form { display: flex; gap: 6px; }
+  .page input { flex: 1; min-width: 0; font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid #ddd; border-radius: 4px; }
+  .page button, .acts button { font: inherit; border: 0; border-radius: 999px; background: var(--blue); color: #fff; padding: 6px 14px; cursor: pointer; min-height: 36px; }
+  .srvbox { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 14px; }
+  .fileic { background: #fff4ea; border: 1px solid #f4d3b5; color: var(--warn); font-weight: 700; border-radius: 8px; padding: 6px 10px; }
+  .addr { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; background: var(--soft); border-radius: 6px; padding: 4px 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; }
+  .acts { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 0; }
+  .acts button.ghost { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+  .log { margin-top: 10px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; min-height: 52px; line-height: 1.6; }
+  .log .bad { color: var(--warn); font-weight: 700; }
+  .dot { position: absolute; width: 22px; height: 22px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 6px rgba(0,117,222,.18); display: grid; place-items: center; color: #fff; font-size: 11px; font-weight: 800; pointer-events: none; opacity: 0; transition: left .7s cubic-bezier(.4,0,.2,1), top .7s cubic-bezier(.4,0,.2,1), opacity .2s; z-index: 5; }
+  @media (max-width: 560px) { .ctrl { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="ctrl">
+  <label>서버 · 어떻게 보여 줄까?
+    <select id="srv">
+      <option value="gh">GitHub Pages (깃허브에 올려 주소 받기)</option>
+      <option value="local">내 컴퓨터에 파일로만 두기</option>
+    </select>
+  </label>
+  <label>데이터베이스 · 어디에 저장할까?
+    <select id="db">
+      <option value="supabase">Supabase</option>
+      <option value="firebase">Firebase</option>
+      <option value="sheet">Google 스프레드시트</option>
+      <option value="drive">Google 드라이브(파일)</option>
+      <option value="none">따로 없음 (내 브라우저에만)</option>
+    </select>
+  </label>
+</div>
+
+<div class="layer user" id="L-user">
+  <div class="lh"><span class="chip">사용자</span><b>화면</b><span class="q">어떤 경험을 하게 할까?</span></div>
+  <div class="devices">
+    <div class="dev"><h5>💻 선생님 노트북</h5><div class="page empty" id="pA">① 주소 열기를 눌러 보세요</div></div>
+    <div class="dev"><h5>📱 학생 휴대폰</h5><div class="page empty" id="pB">아직 열지 않았어요</div></div>
+  </div>
+</div>
+<div class="layer srv" id="L-srv">
+  <div class="lh"><span class="chip">서버</span><b>웹페이지 파일을 보관하고 건네주는 곳</b><span class="q">내 웹페이지를 어떻게 보여 줄까?</span></div>
+  <div class="srvbox" id="srvbox"></div>
+</div>
+<div class="layer db" id="L-db">
+  <div class="lh"><span class="chip">데이터베이스</span><b id="dbname">Supabase</b><span class="q">어디에 무엇을 어떻게 저장할까?</span></div>
+  <table><thead><tr><th>번호</th><th>칭찬 한마디</th><th>저장 시각</th></tr></thead><tbody id="rows"></tbody></table>
+</div>
+
+<div class="acts">
+  <button type="button" id="a1">① 주소 열기</button>
+  <button type="button" id="a3">③ 학생 휴대폰에서 열기</button>
+  <button type="button" class="ghost" id="reset">처음부터</button>
+</div>
+<div class="log" id="log">웹페이지는 크게 <b>사용자 · 서버 · 데이터베이스</b> 세 겹으로 움직여요. 위에서 서버와 데이터베이스를 바꿔 가며 ①②③ 순서로 눌러 보세요.</div>
+<div class="dot" id="dot"></div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const DBN = { supabase: 'Supabase', firebase: 'Firebase', sheet: 'Google 스프레드시트', drive: 'Google 드라이브', none: '없음 · 선생님 노트북 브라우저에만 저장' };
+  let rows = [], localRows = [], openedA = false, busy = false;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  function lit(id) { document.querySelectorAll('.layer').forEach((l) => l.classList.toggle('lit', l.id === id)); }
+  function center(el) { const r = el.getBoundingClientRect(), b = document.body.getBoundingClientRect(); return [r.left - b.left + r.width / 2 - 11, r.top - b.top + r.height / 2 - 11]; }
+  async function fly(from, to, label, color) {
+    const d = $('dot'); d.textContent = label; d.style.background = color;
+    d.style.transition = 'none'; const [x0, y0] = center(from); d.style.left = x0 + 'px'; d.style.top = y0 + 'px'; d.style.opacity = 1;
+    d.getBoundingClientRect(); d.style.transition = '';
+    const [x1, y1] = center(to); d.style.left = x1 + 'px'; d.style.top = y1 + 'px';
+    await sleep(750); d.style.opacity = 0;
+  }
+  function say(h) { $('log').innerHTML = h; }
+  function drawSrv() {
+    const gh = $('srv').value === 'gh';
+    $('srvbox').innerHTML = gh
+      ? '<span class="fileic">📄 index.html</span> 깃허브 저장소에 올려 둠 → 주소 <span class="addr">https://내아이디.github.io/praise/</span>'
+      : '<span class="fileic">📄 칭찬판.html</span> 선생님 노트북 바탕화면에만 있음 → 다른 기기에서 열 주소 없음';
+  }
+  function drawDb() {
+    $('dbname').textContent = DBN[$('db').value];
+    const list = $('db').value === 'none' ? localRows : rows;
+    $('rows').innerHTML = list.length ? list.map((r, i) => `<tr><td>${i + 1}</td><td>${r.t}</td><td>${r.at}</td></tr>`).join('') : '<tr><td colspan="3" style="color:var(--muted)">아직 저장된 내용이 없어요</td></tr>';
+  }
+  function pageHTML(list, withForm) {
+    const items = list.length ? `<ul>${list.map((r) => `<li>${r.t.replace(/[<>&]/g, '')}</li>`).join('')}</ul>` : '<div style="color:var(--muted);font-size:13px">아직 칭찬이 없어요</div>';
+    return `<h6>🌟 우리 반 칭찬 게시판</h6>${withForm ? '<form id="f"><input id="msg" maxlength="30" placeholder="예: 3번이 청소를 도와줬어요" autocomplete="off"><button>② 남기기</button></form>' : ''}${items}`;
+  }
+  function renderA() {
+    const p = $('pA'); p.classList.remove('empty');
+    p.innerHTML = pageHTML($('db').value === 'none' ? localRows : rows, true);
+    $('f').onsubmit = (e) => { e.preventDefault(); save(); };
+  }
+  $('a1').onclick = async () => {
+    if (busy) return; busy = true;
+    lit('L-srv');
+    if ($('srv').value === 'gh') { say('노트북 브라우저가 주소로 <b>서버</b>에 "웹페이지 파일 주세요" 하고 요청해요.'); await fly($('pA'), $('L-srv'), '요청', 'var(--srv)'); await fly($('L-srv'), $('pA'), 'html', 'var(--warn)'); }
+    else { say('내 컴퓨터의 파일을 더블클릭해서 열었어요. 서버를 거치지 않아요.'); await sleep(400); }
+    lit('L-db');
+    if ($('db').value !== 'none') { await fly($('L-db'), $('pA'), '글', 'var(--db)'); }
+    lit('L-user'); renderA(); openedA = true;
+    say('화면이 열렸어요. <b>사용자</b> 계층은 "어떤 경험을 하게 할까?" 를 정하는 곳이에요. 이제 칭찬 한마디를 쓰고 <b>② 남기기</b>를 눌러 보세요.');
+    busy = false;
+  };
+  async function save() {
+    const v = $('msg').value.trim(); if (!v || busy) return; busy = true;
+    const at = new Date().toTimeString().slice(0, 5);
+    if ($('db').value === 'none') {
+      lit('L-user'); localRows.push({ t: v, at });
+      say('데이터베이스가 없으면 글이 <b>이 노트북의 브라우저 안</b>에만 저장돼요. 새로고침해도 남지만, 다른 기기에서는 볼 수 없어요.');
+    } else {
+      lit('L-db');
+      say(`글이 <b>${DBN[$('db').value]}</b>(데이터베이스)로 가서 저장돼요. 깃허브 같은 서버는 <b>파일만 건네주기</b> 때문에, 글은 화면이 데이터베이스와 직접 주고받아요.`);
+      await fly($('pA'), $('L-db'), '글', 'var(--db)'); rows.push({ t: v, at });
+    }
+    drawDb(); renderA(); busy = false;
+  }
+  $('a3').onclick = async () => {
+    if (busy) return; busy = true;
+    const p = $('pB');
+    if ($('srv').value !== 'gh') {
+      lit('L-srv'); p.className = 'page empty'; p.innerHTML = '🚫 열 주소가 없어요';
+      say('<span class="bad">학생은 열 수 없어요.</span> 파일이 선생님 노트북에만 있기 때문이에요. 다른 사람이 보게 하려면 <b>서버</b>(예: 깃허브)에 올려 <b>주소</b>를 받아야 해요.');
+      busy = false; return;
+    }
+    lit('L-srv'); await fly($('pB'), $('L-srv'), '요청', 'var(--srv)'); await fly($('L-srv'), $('pB'), 'html', 'var(--warn)');
+    if ($('db').value !== 'none') { lit('L-db'); await fly($('L-db'), $('pB'), '글', 'var(--db)'); }
+    lit('L-user'); p.className = 'page'; p.innerHTML = pageHTML($('db').value === 'none' ? [] : rows, false);
+    if ($('db').value === 'none') say(localRows.length ? '<span class="bad">화면은 열렸지만 선생님이 쓴 칭찬이 안 보여요.</span> 글이 선생님 노트북 브라우저에만 저장됐기 때문이에요. 여러 사람이 함께 보려면 <b>데이터베이스</b>가 필요해요.' : '화면은 열렸어요. 이번엔 선생님 노트북에서 칭찬을 남긴 뒤 다시 열어 보세요.');
+    else say(rows.length ? `🎉 학생 휴대폰에도 칭찬이 보여요! <b>서버</b>가 화면(파일)을, <b>데이터베이스</b>가 내용(글)을 건넸어요.` : '화면은 열렸어요. 선생님 노트북에서 칭찬을 남긴 뒤 다시 열어 보세요.');
+    busy = false;
+  };
+  $('reset').onclick = () => { rows = []; localRows = []; openedA = false; busy = false; $('pA').className = 'page empty'; $('pA').textContent = '① 주소 열기를 눌러 보세요'; $('pB').className = 'page empty'; $('pB').textContent = '아직 열지 않았어요'; lit(''); drawDb(); say('처음 상태예요. ① 주소 열기부터 눌러 보세요.'); };
+  $('srv').onchange = () => { drawSrv(); $('pB').className = 'page empty'; $('pB').textContent = '아직 열지 않았어요'; say($('srv').value === 'gh' ? '서버를 <b>GitHub Pages</b> 로 바꿨어요. 깃허브(원격 저장소)에 파일을 올리면 누구나 열 수 있는 주소가 생겨요.' : '서버 없이 <b>내 컴퓨터</b>에만 파일을 두면 어떻게 될까요? ③ 학생 휴대폰에서 열기를 눌러 보세요.'); };
+  $('db').onchange = () => { drawDb(); if (openedA) renderA(); $('pB').className = 'page empty'; $('pB').textContent = '아직 열지 않았어요'; say($('db').value === 'none' ? '데이터베이스를 <b>없음</b>으로 바꿨어요. 칭찬을 남긴 뒤 ③ 학생 휴대폰에서 열어 보세요.' : `데이터베이스를 <b>${DBN[$('db').value]}</b>(으)로 바꿨어요. 하는 일은 같아요: 여러 사람의 글을 한곳에 모아 두는 것.`); };
+  drawSrv(); drawDb();
+</script>
+<script>
+  // 연수 페이지에 넣었을 때 칸 높이를 내용에 맞춥니다.
+  (() => { if (parent === window) return; document.documentElement.style.scrollbarGutter = 'stable'; let last = 0; const send = () => { const cs = getComputedStyle(document.body); const h = Math.ceil(document.body.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom)); if (Math.abs(h - last) > 2) { last = h; parent.postMessage({ ptwHeight: h }, '*'); } }; new ResizeObserver(send).observe(document.body); addEventListener('load', send); })();
+</script>
+</body>
+</html>
